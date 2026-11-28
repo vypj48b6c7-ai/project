@@ -111,6 +111,16 @@ alter table saved_properties      enable row level security;
 alter table saved_searches        enable row level security;
 alter table property_comparisons  enable row level security;
 
+-- Rechten per rol. RLS hieronder beperkt daarna welke rijen zichtbaar zijn.
+-- Aanbod: alleen lezen. Schrijven gebeurt server-side met de service-rol.
+grant usage on schema public to anon, authenticated;
+grant select on property_sources, properties, property_media to anon, authenticated;
+revoke insert, update, delete on property_sources, properties, property_media, property_duplicates from anon, authenticated;
+revoke all on property_duplicates from anon, authenticated;
+-- Gebruikersgegevens: alleen voor aangemelde gebruikers, en via RLS alleen hun eigen rijen.
+grant select, insert, update, delete on household_profiles, saved_properties, saved_searches, property_comparisons to authenticated;
+revoke all on household_profiles, saved_properties, saved_searches, property_comparisons from anon;
+
 -- Policies opnieuw aanmaken, zodat deze migratie veilig herhaald kan worden.
 drop policy if exists "bronnen lezen"      on property_sources;
 drop policy if exists "woningen lezen"     on properties;

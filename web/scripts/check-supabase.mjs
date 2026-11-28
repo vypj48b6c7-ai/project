@@ -80,7 +80,8 @@ else info(`Schrijftest gaf HTTP ${write.status}.`);
 
 // 4. Gebruikersgegevens zonder aanmelding
 const hh = await call("/rest/v1/household_profiles?select=user_id&limit=1");
-if (hh.status === 200 && Array.isArray(hh.body) && hh.body.length === 0) ok("Huishoudens zijn niet zichtbaar zonder aanmelding.");
+if (hh.status === 401 || hh.status === 403) ok("Huishoudens zijn volledig afgesloten zonder aanmelding.");
+else if (hh.status === 200 && Array.isArray(hh.body) && hh.body.length === 0) ok("Huishoudens zijn niet zichtbaar zonder aanmelding.");
 else if (hh.status === 200) bad("GEVAAR: huishoudens zijn zichtbaar zonder aanmelding.");
 else if (hh.status !== 404) info(`Huishoudtest gaf HTTP ${hh.status}.`);
 
