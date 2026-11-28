@@ -13,6 +13,9 @@ const SOURCES = [
   { name: "OpenStreetMap, De Lijn, VMM, IRCEL", what: "Buurt, vervoer, overstroming, luchtkwaliteit", how: "Open data met bron en datum per laag.", status: "In het v15-prototype; volgt in fase 6" },
 ];
 
+// Woningen elke 5 minuten opnieuw ophalen, zodat de pagina niet op de bouwversie blijft hangen.
+export const revalidate = 300;
+
 export default async function SourcesPage() {
   const cov = await coverage();
   return (

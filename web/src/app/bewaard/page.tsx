@@ -4,6 +4,9 @@ import { SavedList } from "./SavedList";
 
 export const metadata: Metadata = { title: "Bewaarde woningen" };
 
+// Woningen elke 5 minuten opnieuw ophalen, zodat de pagina niet op de bouwversie blijft hangen.
+export const revalidate = 300;
+
 export default async function SavedPage() {
   const all = await getProperties();
   return (

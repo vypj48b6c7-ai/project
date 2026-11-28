@@ -6,6 +6,9 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { Arrow } from "@/components/Icons";
 import { coverage, getProperties } from "@/lib/repo";
 
+// Woningen elke 5 minuten opnieuw ophalen, zodat de pagina niet op de bouwversie blijft hangen.
+export const revalidate = 300;
+
 export default async function Home() {
   const [koop, huur, cov] = await Promise.all([
     getProperties({ transaction: "koop" }),

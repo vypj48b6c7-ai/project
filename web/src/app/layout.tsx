@@ -8,6 +8,7 @@ import "./ui.css";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { CompareTray } from "@/components/CompareTray";
+import { AccountSync } from "@/components/AccountSync";
 
 export const metadata: Metadata = {
   title: { default: "HOMEVERSE: ontdek waar en hoe je zou wonen", template: "%s · HOMEVERSE" },
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main id="inhoud">{children}</main>
         <SiteFooter />
         <CompareTray />
+        <AccountSync />
       </body>
     </html>
   );

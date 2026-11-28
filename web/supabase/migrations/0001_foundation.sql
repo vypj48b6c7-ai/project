@@ -111,6 +111,15 @@ alter table saved_properties      enable row level security;
 alter table saved_searches        enable row level security;
 alter table property_comparisons  enable row level security;
 
+-- Policies opnieuw aanmaken, zodat deze migratie veilig herhaald kan worden.
+drop policy if exists "bronnen lezen"      on property_sources;
+drop policy if exists "woningen lezen"     on properties;
+drop policy if exists "media lezen"        on property_media;
+drop policy if exists "eigen huishouden"   on household_profiles;
+drop policy if exists "eigen bewaard"      on saved_properties;
+drop policy if exists "eigen zoekopdracht" on saved_searches;
+drop policy if exists "eigen vergelijking" on property_comparisons;
+
 -- Aanbod is publiek leesbaar; schrijven gebeurt alleen server-side met de service-rol.
 create policy "bronnen lezen"  on property_sources for select using (true);
 create policy "woningen lezen" on properties       for select using (published);

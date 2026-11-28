@@ -18,7 +18,12 @@ async function all(): Promise<Property[]> {
   const { data, error } = await supabase.from("properties").select("data").eq("published", true);
   if (error) {
     // Geen stille terugval: de fout komt in de serverlog en de pagina toont geen verouderde data als actueel.
-    console.error("Supabase: woningen laden mislukt", error.message);
+    const missing = error.code === "PGRST205" || error.code === "42P01";
+    console.error(
+      missing
+        ? "Supabase: tabel 'properties' bestaat niet. Voer supabase/migrations/0001_foundation.sql en supabase/seed.sql uit (zie README)."
+        : `Supabase: woningen laden mislukt (${error.code ?? "?"}): ${error.message}`,
+    );
     throw new Error("Woningen konden niet geladen worden.");
   }
   return (data ?? []).map((r) => r.data as Property);
