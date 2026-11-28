@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="nl-BE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HOMEVERSE</title>
+<meta name="description" content="Woningen in België, met wat wonen er echt betekent. Bij elk gegeven staat de bron.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<style>
+/*__CSS__*/
+/* Alleen in deze versie in één bestand */
+.standalone-note { background: var(--sand-soft); border-bottom: 1px solid var(--line); font-size: var(--fs-xs); color: var(--text-2); text-align: center; padding: 6px var(--gutter); }
+.map-static { position: relative; width: 100%; height: 100%; background: linear-gradient(180deg, #eef0ea, #e6e8e1); overflow: hidden; container-type: size; display: grid; place-items: center; }
+.map-box { position: relative; width: min(92%, 110cqh); aspect-ratio: 1.2; }
+a.pin { text-decoration: none; }
+.map-box svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map-static .pin { position: absolute; transform: translate(-50%, -50%); }
+.map-legend { position: absolute; top: 12px; left: 12px; background: rgba(255,255,255,.95); border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px 10px; font-size: var(--fs-xs); color: var(--text-2); }
+</style>
+</head>
+<body>
+<a class="skip" href="#inhoud">Naar de inhoud</a>
+<div class="standalone-note">Versie in één bestand: woningen zitten in de pagina zelf, bewaren blijft in deze browser.</div>
+<header class="hdr">
+  <div class="wrap hdr-in">
+    <a href="#/" class="brand" aria-label="HOMEVERSE, naar de startpagina">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-5.5h5V20"/></svg>
+      <b>HOMEVERSE</b>
+    </a>
+    <nav class="nav" aria-label="Hoofdmenu" id="nav"></nav>
+    <div class="hdr-actions">
+      <a href="#/bewaard" class="icon-btn" id="savedLink" aria-label="Bewaarde woningen"></a>
+      <a href="#/mijn" class="icon-btn" aria-label="Huishouden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+      </a>
+      <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mnav" aria-label="Menu openen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+  <nav id="mnav" class="mnav" data-open="false" aria-label="Hoofdmenu"></nav>
+</header>
+<main id="inhoud"></main>
+<footer class="ftr">
+  <div class="wrap">
+    <div class="ftr-grid">
+      <div>
+        <p style="font:600 1.375rem/1 var(--serif);letter-spacing:.14em;color:var(--text)">HOMEVERSE</p>
+        <p style="margin-top:12px;max-width:30em">Woningen in België, met wat wonen er echt betekent. Elk gegeven toont zijn bron en of het bevestigd, geschat of onbekend is. Jij beslist.</p>
+      </div>
+      <div><h4>Zoeken</h4><ul><li><a href="#/zoeken?transactie=huur">Huren</a></li><li><a href="#/zoeken?transactie=koop">Kopen</a></li><li><a href="#/nieuwbouw">Nieuwbouw</a></li></ul></div>
+      <div><h4>Jouw HOMEVERSE</h4><ul><li><a href="#/bewaard">Bewaarde woningen</a></li><li><a href="#/vergelijken">Vergelijken</a></li><li><a href="#/mijn">Huishouden</a></li></ul></div>
+      <div><h4>Over de gegevens</h4><ul><li><a href="#/bronnen">Bronnen en dekking</a></li><li><a href="#/bronnen">Privacy</a></li></ul></div>
+    </div>
+    <div class="ftr-base"><span>© 2026 HOMEVERSE · Prototype fase 1</span><span>Woningen: immo.notaris.be en demonstratie · gegevens van __DATE__</span></div>
+  </div>
+</footer>
+<div id="tray"></div>
+
+<script>
+"use strict";
+const LISTINGS = /*__DATA__*/[];
+
+// ---------- hulpjes ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const eur = new Intl.NumberFormat("nl-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const int = new Intl.NumberFormat("nl-BE");
+const fmtDate = (iso, time) => new Intl.DateTimeFormat("nl-BE", { day: "numeric", month: "long", year: "numeric", ...(time ? { hour: "2-digit", minute: "2-digit" } : {}), timeZone: "Europe/Brussels" }).format(new Date(iso));
+const price = (p) => p.price.value == null ? "Prijs op aanvraag" : p.transaction === "huur" ? `${eur.format(p.price.value)} / maand` : eur.format(p.price.value);
+const place = (p) => p.location.district ? `${p.location.district}, ${p.location.municipality}` : p.location.municipality;
+const STATUS = { verified: "Bevestigd", estimate: "Schatting", demo: "Demo", missing: "Onbekend" };
+const badge = (s, label, title) => `<span class="badge badge-${s}"${title ? ` title="${esc(title)}"` : ""}>${esc(label ?? STATUS[s] ?? "Risico")}</span>`;
+const factHTML = (f, unit = "", fmt) => {
+  if (f.value == null) return badge("missing", null, f.note);
+  const tip = [f.source && f.source.name, f.checkedOn && `gecontroleerd ${f.checkedOn}`, f.note].filter(Boolean).join(" · ");
+  const v = fmt ? fmt(f.value) : typeof f.value === "number" ? int.format(f.value) : String(f.value);
+  return `<span${tip ? ` title="${esc(tip)}"` : ""}>${esc(v + unit)}</span>${f.status !== "verified" ? badge(f.status, null, f.note) : ""}`;
+};
+const ICON = {
+  heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.1A4.4 4.4 0 0 1 12 7.3a4.4 4.4 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z"/></svg>',
+  cmp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3.5" y="5" width="7" height="14" rx="1.5"/><rect x="13.5" y="5" width="7" height="14" rx="1.5"/></svg>',
+  bed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 18V7M3 14h18v4M21 14v-2.5a2.5 2.5 0 0 0-2.5-2.5H11v5"/><circle cx="7" cy="11" r="1.6"/></svg>',
+  area: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 9h3M4 14h3M9 4v3M14 4v3"/></svg>',
+  leaf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14Z"/><path d="M5 19 13 11"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
+};
+
+// ---------- opslag (werkt ook als localStorage geblokkeerd is) ----------
+const mem = {};
+const store = {
+  get(k, d) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : (k in mem ? mem[k] : d); } catch { return k in mem ? mem[k] : d; } },
+  set(k, v) { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* alleen in deze sessie */ } },
+};
+const saved = () => store.get("hv.saved", []);
+const compare = () => store.get("hv.compare", []);
+const toggleIn = (key, id, max) => { const l = store.get(key, []); const n = l.includes(id) ? l.filter((x) => x !== id) : max && l.length >= max ? l : [...l, id]; store.set(key, n); refreshChrome(); };
+
+// ---------- illustratie ----------
+function illustration(type) {
+  const INK = "#242b2a", ROOF = "#899187", WALL = "#fff", SKY = "#f0e8dc", GROUND = "#d9ccb7";
+  const win = (x, y, w = 18, h = 24) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${SKY}" stroke="${INK}" stroke-width="1.4"/><path d="M${x + w / 2} ${y}v${h}" stroke="${INK}"/>`;
+  const tree = (x, s = 1) => `<g transform="translate(${x} ${200 - 60 * s}) scale(${s})"><path d="M0 60V32" stroke="${INK}" stroke-width="1.4"/><ellipse cx="0" cy="22" rx="16" ry="22" fill="#c9cfc4" stroke="${INK}" stroke-width="1.2"/></g>`;
+  let g = "";
+  if (type === "Rijwoning") {
+    g = [70, 150, 230].map((x, i) => `<g opacity="${i === 1 ? 1 : 0.45}"><path d="M${x} 200V95l40-28 40 28v105Z" fill="${WALL}" stroke="${INK}" stroke-width="1.4"/><path d="M${x - 4} 98l44-32 44 32" fill="none" stroke="${INK}" stroke-width="1.4"/>${win(x + 12, 108)}${win(x + 50, 108)}${win(x + 12, 150)}<rect x="${x + 52}" y="152" width="16" height="48" fill="${ROOF}" stroke="${INK}" stroke-width="1.4"/></g>`).join("");
+  } else if (type === "Appartement" || type === "Studio") {
+    g = `<rect x="110" y="52" width="180" height="148" fill="${WALL}" stroke="${INK}" stroke-width="1.4"/><path d="M104 52h192" stroke="${INK}" stroke-width="2.4"/>`;
+    for (const y of [64, 100, 136]) for (const x of [128, 168, 208, 248]) g += win(x, y, 22, 24);
+    g += `<rect x="186" y="172" width="28" height="28" fill="${ROOF}" stroke="${INK}" stroke-width="1.4"/>${tree(78, 0.9)}${tree(326, 0.8)}`;
+  } else if (type === "Pastorie") {
+    g = `<path d="M100 200V110h200v90Z" fill="${WALL}" stroke="${INK}" stroke-width="1.4"/><path d="M92 112 130 70h140l38 42Z" fill="${ROOF}" stroke="${INK}" stroke-width="1.4"/><path d="M150 70v-14h10v14M240 70v-14h10v14" stroke="${INK}" stroke-width="1.4" fill="${WALL}"/>`;
+    for (const x of [118, 156, 226, 264]) g += win(x, 122) + win(x, 160);
+    g += `<path d="M188 200v-36a12 12 0 0 1 24 0v36" fill="${ROOF}" stroke="${INK}" stroke-width="1.4"/>${tree(64, 1.1)}${tree(338, 0.95)}`;
+  } else {
+    g = `<path d="M130 200V112l70-50 70 50v88Z" fill="${WALL}" stroke="${INK}" stroke-width="1.4"/><path d="M120 118 200 58l80 60" fill="none" stroke="${INK}" stroke-width="2"/><path d="M236 80V62h12v27" fill="${WALL}" stroke="${INK}" stroke-width="1.4"/>${win(152, 124)}${win(230, 124)}${win(152, 160)}<rect x="222" y="154" width="22" height="46" fill="${ROOF}" stroke="${INK}" stroke-width="1.4"/>${tree(84, 1.05)}${tree(318, 0.85)}`;
+  }
+  return `<svg class="ill" viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="400" height="240" fill="${SKY}"/><rect y="200" width="400" height="40" fill="${GROUND}"/><path d="M0 200h400" stroke="${INK}" stroke-width="1.2"/>${g}</svg>`;
+}
+const media = (p, note = true, style = "") => `<div class="media"${style ? ` style="${style}"` : ""}>${illustration(p.type)}${p.origin === "demo" ? `<div class="media-tags">${badge("demo", "Demowoning")}</div>` : ""}${note ? '<span class="media-note">Illustratie · geen foto beschikbaar</span>' : ""}</div>`;
+
+// ---------- knoppen bewaren / vergelijken ----------
+const saveBtn = (id, full) => { const on = saved().includes(id); return full
+  ? `<button type="button" class="btn btn-secondary" data-save="${esc(id)}" aria-pressed="${on}">${ICON.heart} ${on ? "Bewaard" : "Bewaren"}</button>`
+  : `<button type="button" class="round" data-save="${esc(id)}" aria-pressed="${on}" aria-label="${on ? "Niet meer bewaren" : "Bewaren"}">${ICON.heart}</button>`; };
+const cmpBtn = (id, full) => { const l = compare(); const on = l.includes(id); const dis = !on && l.length >= 4; const lab = on ? "Uit vergelijking halen" : dis ? "Vergelijking is vol (max. 4)" : "Vergelijken"; return full
+  ? `<button type="button" class="btn btn-secondary" data-cmp="${esc(id)}" aria-pressed="${on}"${dis ? " disabled" : ""}>${ICON.cmp} ${on ? "In vergelijking" : "Vergelijken"}</button>`
+  : `<button type="button" class="round" data-cmp="${esc(id)}" aria-pressed="${on}" aria-label="${lab}" title="${lab}"${dis ? " disabled" : ""}>${ICON.cmp}</button>`; };
+
+function card(p, row) {
+  const area = p.livingArea.value;
+  return `<article class="card ${row ? "row-card" : ""}">${media(p)}
+    <div class="card-actions">${saveBtn(p.id)}${cmpBtn(p.id)}</div>
+    <div class="card-body">
+      <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="card-price num">${esc(price(p))}</span>${p.price.status === "demo" ? badge("demo") : ""}<span class="xs muted">${esc(p.priceLabel)}</span></div>
+      <h3 class="card-title" style="font:inherit;font-weight:600"><a href="#/woning/${esc(p.id)}">${esc(p.title)}</a></h3>
+      <p class="card-place">${esc(p.type)} · ${esc(place(p))}</p>
+      <ul class="specs">
+        <li>${ICON.bed}<b>${esc(p.bedrooms.value ?? "?")}</b> ${p.bedrooms.value === 1 ? "slaapkamer" : "slaapkamers"}</li>
+        <li>${ICON.area}${area ? `<b>${int.format(area)}</b> m² wonen` : p.plotArea.value ? `<b>${int.format(p.plotArea.value)}</b> m² perceel` : "oppervlakte onbekend"}</li>
+        ${p.epcLabel.value ? `<li>${ICON.leaf} EPC <b>${esc(p.epcLabel.value)}</b></li>` : ""}
+      </ul>
+      <div class="card-foot"><span>${p.origin === "demo" ? "Demonstratie, geen echt aanbod" : `Bron: ${esc(p.source.name)}`}</span><span>${p.origin === "demo" ? "" : `Gecontroleerd ${p.lastVerifiedOn.split("-").reverse().join("/")}`}</span></div>
+    </div></article>`;
+}
+
+// ---------- zoeken ----------
+const TYPES = ["Rijwoning", "Halfopen bebouwing", "Open bebouwing", "Appartement", "Pastorie", "Studio"];
+const norm = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+function parseFilters(qs) {
+  const q = new URLSearchParams(qs), num = (k) => { const n = Number(q.get(k)); return q.get(k) && Number.isFinite(n) && n >= 0 ? n : undefined; };
+  const t = q.get("transactie"), type = q.get("type"), sort = q.get("sorteer");
+  return { transaction: t === "huur" || t === "koop" ? t : undefined, place: (q.get("plaats") || "").slice(0, 80) || undefined, type: TYPES.includes(type) ? type : undefined,
+    priceMax: num("prijsMax"), bedroomsMin: num("slaapkamers"), areaMin: num("oppervlakte"), garden: q.get("tuin") === "ja" || undefined, sort: ["prijs-op", "prijs-af", "nieuw"].includes(sort) ? sort : "relevant" };
+}
+function toQuery(f) {
+  const q = new URLSearchParams();
+  if (f.transaction) q.set("transactie", f.transaction); if (f.place) q.set("plaats", f.place); if (f.type) q.set("type", f.type);
+  if (f.priceMax != null) q.set("prijsMax", f.priceMax); if (f.bedroomsMin != null) q.set("slaapkamers", f.bedroomsMin);
+  if (f.areaMin != null) q.set("oppervlakte", f.areaMin); if (f.garden) q.set("tuin", "ja"); if (f.sort && f.sort !== "relevant") q.set("sorteer", f.sort);
+  const s = q.toString(); return s ? "?" + s : "";
+}
+function filter(f) {
+  const out = LISTINGS.filter((p) => {
+    const l = p.location;
+    if (f.transaction && p.transaction !== f.transaction) return false;
+    if (f.place && ![l.municipality, l.district, l.postalCode, l.street, l.province].some((x) => x && norm(x).includes(norm(f.place)))) return false;
+    if (f.type && p.type !== f.type) return false;
+    if (f.priceMax != null && (p.price.value == null || p.price.value > f.priceMax)) return false;
+    if (f.bedroomsMin != null && (p.bedrooms.value ?? 0) < f.bedroomsMin) return false;
+    if (f.areaMin != null && (p.livingArea.value ?? 0) < f.areaMin) return false;
+    if (f.garden && p.garden.value !== true) return false;
+    return true;
+  });
+  const by = (a, b) => (a.price.value ?? Infinity) - (b.price.value ?? Infinity);
+  if (f.sort === "prijs-op") return out.sort(by);
+  if (f.sort === "prijs-af") return out.sort((a, b) => by(b, a));
+  if (f.sort === "nieuw") return out.sort((a, b) => b.lastVerifiedOn.localeCompare(a.lastVerifiedOn));
+  return out.sort((a, b) => a.origin === b.origin ? by(a, b) : a.origin === "listing" ? -1 : 1);
+}
+
+// ---------- kaart (schematisch, uit echte coördinaten; geen externe kaartdienst nodig) ----------
+function mapHTML(list) {
+  const pts = list.filter((p) => p.location.coords);
+  const missing = list.length - pts.length;
+  const B = { w: 2.5, e: 6.45, s: 49.45, n: 51.55 };
+  const x = (lon) => ((lon - B.w) / (B.e - B.w)) * 100, y = (lat) => ((B.n - lat) / (B.n - B.s)) * 100;
+  // vereenvoudigde omtrek van België (ongeveer), alleen ter oriëntatie
+  const outline = [[2.54,51.09],[3.37,51.37],[3.9,51.21],[4.24,51.37],[4.8,51.5],[5.1,51.43],[5.67,51.18],[5.79,50.76],[6.02,50.75],[6.39,50.33],[6.13,50.13],[5.75,49.54],[5.47,49.5],[4.85,49.79],[4.87,50.15],[4.15,49.98],[4.03,50.36],[3.67,50.31],[3.27,50.52],[2.91,50.69],[2.54,51.09]];
+  const path = outline.map(([lo, la], i) => `${i ? "L" : "M"}${x(lo).toFixed(2)} ${y(la).toFixed(2)}`).join(" ") + "Z";
+  // groeperen als pins te dicht bij elkaar liggen
+  const groups = [];
+  for (const p of pts) { const px = x(p.location.coords[1]), py = y(p.location.coords[0]); const g = groups.find((g) => Math.hypot(g.x - px, g.y - py) < 4); g ? g.ps.push(p) : groups.push({ x: px, y: py, ps: [p] }); }
+  const pins = groups.map((g) => g.ps.length === 1
+    ? `<a class="pin" href="#/woning/${esc(g.ps[0].id)}" style="left:${g.x}%;top:${g.y}%" data-precision="${g.ps[0].location.precision}" aria-label="${esc(g.ps[0].title)}">${g.ps[0].transaction === "huur" ? "€ " + g.ps[0].price.value : "€ " + Math.round(g.ps[0].price.value / 1000) + "k"}</a>`
+    : `<span class="pin" style="left:${g.x}%;top:${g.y}%" title="${esc(g.ps.map((p) => p.location.municipality).join(", "))}">${g.ps.length} woningen</span>`).join("");
+  return `<div class="map-static"><div class="map-box"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" fill="#fbfaf6" stroke="#b9b2a4" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>${pins}</div>
+    <span class="map-legend">Schematische kaart van België · ≈ positie bij benadering</span>
+    ${missing ? `<p class="map-note">${missing} ${missing === 1 ? "woning staat" : "woningen staan"} niet op de kaart: de positie is nog niet bekend. In de volledige app wordt ze opgezocht via Digitaal Vlaanderen.</p>` : ""}</div>`;
+}
+
+// ---------- levensstijl ----------
+const AGES = { "0-3": "0 tot 3 jaar", "4-11": "4 tot 11 jaar", "12-17": "12 tot 17 jaar", "18+": "18 jaar of ouder" };
+function roomsNeeded(h) { const a = h.adults <= 2 ? (h.adults > 0 ? 1 : 0) : 1 + (h.adults - 2); const parts = [`${a} voor ${h.adults === 1 ? "de volwassene" : "de volwassenen"}`]; if (h.children.length) parts.push(`${h.children.length} voor de kinderen`); if (h.homeOffice) parts.push(`${h.homeOffice} als bureau`); return { rooms: a + h.children.length + h.homeOffice, explain: parts.join(", ") }; }
+function checks(p, h) {
+  const out = [], beds = p.bedrooms.value, need = roomsNeeded(h);
+  out.push(beds == null ? { q: "Genoeg slaapkamers?", o: "onbekend", r: "Het aantal slaapkamers is niet bekend.", b: "missing" }
+    : { q: "Genoeg slaapkamers?", o: beds >= need.rooms ? "ok" : beds === need.rooms - 1 ? "krap" : "tekort", r: `Je hebt ${need.rooms} ${need.rooms === 1 ? "kamer" : "kamers"} nodig (${need.explain}). De woning heeft er ${beds}.${beds === need.rooms - 1 ? " Kinderen die een kamer delen of een bureau in de leefruimte kunnen het verschil maken." : ""}`, b: p.bedrooms.status });
+  if (h.homeOffice > 0 && beds != null && beds < need.rooms) out.push({ q: "Plaats voor thuiswerk?", o: "krap", r: "Er is geen aparte kamer over voor een bureau. Een werkplek in de leefruimte of op een zolder is na te vragen.", b: p.bedrooms.status });
+  if (h.dog) { const g = p.garden; out.push(g.value == null ? { q: "Buitenruimte voor de hond?", o: "onbekend", r: "Of er een tuin is, staat niet in de gegevens. Vraag het na of bekijk de luchtfoto.", b: g.status } : g.value ? { q: "Buitenruimte voor de hond?", o: "ok", r: `Er is een tuin${p.plotArea.value ? ` (perceel ${p.plotArea.value} m²)` : ""}.`, b: g.status } : { q: "Buitenruimte voor de hond?", o: "tekort", r: "Geen tuin. Een park in de buurt kan helpen; dat volgt in de buurtanalyse.", b: g.status }); }
+  if (h.stepFree) out.push({ q: "Zonder trappen bereikbaar?", o: "onbekend", r: p.type === "Appartement" ? "Of er een lift en een drempelvrije toegang is, staat niet in de gegevens." : "Bij een woning met verdiepingen liggen de slaapkamers meestal boven. Vraag na of er beneden een slaapkamer en badkamer zijn.", b: "missing" });
+  if (h.children.some((c) => c === "0-3" || c === "4-11") && p.garden.value === false) out.push({ q: "Buitenspelen voor jonge kinderen?", o: "krap", r: "Geen eigen tuin. Speelpleinen en parken in de buurt volgen in de buurtanalyse.", b: p.garden.status });
+  return out;
+}
+const OUT = { ok: "Past", krap: "Krap", tekort: "Tekort", onbekend: "Onbekend" };
+const BASIS = { verified: "bevestigde gegevens", estimate: "een schatting", demo: "demogegevens", missing: "ontbrekende gegevens" };
+
+// ---------- pagina's ----------
+const PAGES = {
+  home() {
+    const koop = filter({ transaction: "koop" }), huur = filter({ transaction: "huur", place: "Sint-Niklaas", priceMax: 900, sort: "prijs-op" });
+    const real = LISTINGS.filter((p) => p.origin === "listing").length;
+    return `<section class="hero"><div class="wrap"><div class="hero-grid"><div>
+        <p class="eyebrow">Huren en kopen in België</p>
+        <h1 style="margin-top:16px">Ontdek waar je <em>echt</em> zou wonen.</h1>
+        <p class="hero-lede">Zoek een woning en zie meteen wat er wonen betekent: de buurt, je dagelijkse verplaatsingen, de risico's en of het past bij jouw huishouden. Bij elk gegeven staat de bron.</p></div>
+        <figure class="hero-art" style="margin:0"><div class="media" style="aspect-ratio:5/4">${illustration("Rijwoning")}</div><figcaption class="xs muted" style="padding:10px 14px">Illustratie. Echte woningfoto's tonen we alleen met toestemming van de eigenaar of makelaar.</figcaption></figure>
+      </div><div class="hero-search">${searchForm()}</div></div></section>
+      <section class="wrap"><div class="pillars">
+        <div><span class="pillar-n">01</span><h3>Vind een woning</h3><p>Huur en koop op één plek, met filters die je zoekopdracht onthouden terwijl je verder kijkt.</p></div>
+        <div><span class="pillar-n">02</span><h3>Ken de omgeving</h3><p>Scholen, winkels, openbaar vervoer, geluid en overstromingsrisico uit officiële bronnen, met datum en bron.</p></div>
+        <div><span class="pillar-n">03</span><h3>Beleef het vóór je bezoek</h3><p>Loop door de woning, richt kamers in en test of jouw huishouden er past. Jij beslist, niet een score.</p></div>
+      </div></section>
+      <section class="section wrap"><div class="section-head"><div><h2>Openbare verkopen</h2><p>Echte woningen van het notarisplatform, met een link naar de oorspronkelijke advertentie.</p></div><a class="btn btn-secondary" href="#/zoeken?transactie=koop">Alle koopwoningen ${ICON.arrow}</a></div>
+        <div class="grid-cards">${koop.slice(0, 4).map((p) => card(p)).join("")}</div></section>
+      <section class="section wrap"><div class="section-head"><div><h2>Huren in Sint-Niklaas tot €900</h2><p>De demonstratiereis. ${badge("demo", "Demowoningen")} Er is nog geen echt huuraanbod gekoppeld; deze woningen tonen hoe zoeken, vergelijken en testen werken.</p></div><a class="btn btn-secondary" href="#/zoeken?transactie=huur&plaats=Sint-Niklaas&prijsMax=900">Bekijk de reis ${ICON.arrow}</a></div>
+        <div class="grid-cards">${huur.map((p) => card(p)).join("")}</div></section>
+      <section class="section wrap"><div class="section-head"><div><h2>Begin bij wat voor jou telt</h2><p>Collecties op basis van echte kenmerken. Collecties zoals “dicht bij scholen” volgen zodra de buurtgegevens gekoppeld zijn.</p></div></div>
+        <div class="collections">${[["Huren onder €900", "Huurwoningen met een maandhuur tot €900", "?transactie=huur&prijsMax=900"], ["Gezinswoningen", "Koopwoningen met drie of meer slaapkamers", "?transactie=koop&slaapkamers=3"], ["Appartementen", "Om te huren of te kopen", "?type=Appartement"], ["Met tuin", "Alleen woningen waar een tuin bevestigd is", "?tuin=ja"]].map(([l, n, h]) => `<a class="coll" href="#/zoeken${h}"><b>${l}</b><span>${n}</span></a>`).join("")}</div></section>
+      <section class="section wrap"><div class="honest"><div><p class="eyebrow">Hoe we met gegevens omgaan</p><h2 style="margin-top:12px;font-size:var(--fs-xl)">Je ziet altijd wat zeker is, en wat niet.</h2>
+        <p class="muted" style="margin-top:16px">HOMEVERSE toont nu ${LISTINGS.length} woningen: ${real} echte openbare verkopen en ${LISTINGS.length - real} demowoningen. We beweren niet dat we het hele Belgische aanbod hebben.</p>
+        <a class="link small" href="#/bronnen" style="display:inline-block;margin-top:16px">Bronnen en dekking</a></div>
+        <ul><li>${badge("verified")}<span>Uit de advertentie of een officiële bron, met de datum van controle.</span></li><li>${badge("estimate")}<span>Berekend of afgeleid. We zeggen hoe.</span></li><li>${badge("missing")}<span>Niet bekend. We vullen het niet in; je krijgt een vraag om na te gaan.</span></li><li>${badge("demo")}<span>Demonstratie. Geen echt aanbod.</span></li></ul></div></section>`;
+  },
+
+  zoeken(qs) {
+    const f = parseFilters(qs), res = filter(f), demo = res.filter((p) => p.origin === "demo").length;
+    const t = f.transaction, what = t === "huur" ? "Huren" : t === "koop" ? "Kopen" : "Ontdekken";
+    const opt = (v, cur, label) => `<option value="${esc(v)}"${String(cur ?? "") === String(v) ? " selected" : ""}>${esc(label)}</option>`;
+    return `<div class="wrap"><div class="page-head" style="padding-bottom:0"><p class="eyebrow">${what}</p>
+      <h1 style="font-size:var(--fs-2xl);margin-top:8px">${f.place ? `Woningen in ${esc(f.place)}` : t === "huur" ? "Woningen om te huren" : t === "koop" ? "Woningen om te kopen" : "Alle woningen"}</h1></div>
+      <div class="results-bar"><form class="filters" id="filters" aria-label="Filters">
+        <label class="field"><span>Plaats</span><input class="input" name="plaats" value="${esc(f.place ?? "")}" placeholder="Gemeente of postcode"></label>
+        <label class="field"><span>Huren of kopen</span><select class="select" name="transactie">${opt("", t, "Beide")}${opt("huur", t, "Huren")}${opt("koop", t, "Kopen")}</select></label>
+        <label class="field"><span>Type</span><select class="select" name="type">${opt("", f.type, "Alle types")}${TYPES.map((x) => opt(x, f.type, x)).join("")}</select></label>
+        <label class="field"><span>Max. prijs (€)</span><input class="input num" name="prijsMax" inputmode="numeric" value="${esc(f.priceMax ?? "")}" placeholder="Geen"></label>
+        <label class="field"><span>Slaapkamers</span><select class="select" name="slaapkamers">${opt("", f.bedroomsMin, "Om het even")}${[1, 2, 3, 4].map((n) => opt(n, f.bedroomsMin, n + "+")).join("")}</select></label>
+        <label class="field"><span>Sorteren</span><select class="select" name="sorteer">${opt("relevant", f.sort, "Relevantie")}${opt("prijs-op", f.sort, "Prijs oplopend")}${opt("prijs-af", f.sort, "Prijs aflopend")}${opt("nieuw", f.sort, "Laatst gecontroleerd")}</select></label>
+        <label class="chip"><input type="checkbox" name="tuin" value="ja"${f.garden ? " checked" : ""}> Tuin</label>
+        <button type="submit" class="sr-only">Toepassen</button></form></div>
+      <p class="small muted" style="margin-top:16px" aria-live="polite"><b style="color:var(--text)">${res.length}</b> ${res.length === 1 ? "woning" : "woningen"}${demo ? `, waarvan ${demo} ${demo === 1 ? "demowoning" : "demowoningen"}` : ""}</p>
+      ${res.length === 0 ? `<div class="empty" style="margin-top:24px"><h2 style="font-size:1.5rem">Geen woningen gevonden</h2><p>HOMEVERSE bevat nu een beperkt aanbod: 4 openbare verkopen en enkele demowoningen in Sint-Niklaas. Verruim je filters of bekijk alle woningen.</p><a class="btn btn-secondary" href="#/zoeken">Alle woningen</a></div>`
+      : `<div class="view-toggle seg" role="group" aria-label="Weergave" style="margin-top:16px"><button type="button" data-view="lijst" aria-pressed="true">Lijst</button><button type="button" data-view="kaart" aria-pressed="false">Kaart</button></div>
+        <div class="results" data-view="lijst" id="results"><div class="results-list">${res.map((p) => card(p, true)).join("")}</div><div class="results-map">${mapHTML(res)}</div></div>`}</div>`;
+  },
+
+  woning(id) {
+    const p = LISTINGS.find((x) => x.id === id);
+    if (!p) return PAGES.notfound();
+    const l = p.location, dt = (v) => fmtDate(v);
+    const rows = [["Type", { value: p.type, status: p.origin === "demo" ? "demo" : "verified" }], ["Slaapkamers", p.bedrooms], ["Badkamers", p.bathrooms], ["Bewoonbare oppervlakte", p.livingArea, " m²"], ["Perceel", p.plotArea, " m²"], ["Bouwjaar", p.buildYear, "", String], ["EPC-label", p.epcLabel], ["Energieverbruik", p.epcKwh, " kWh/m² per jaar"], ["Verwarming", p.heating], ["Tuin", p.garden, "", (v) => (v ? "Ja" : "Nee")], ["Parking", p.parking], ["Gevels", p.facades], ["Beschikbaar vanaf", p.availableFrom, "", dt]];
+    const h = store.get("hv.household", null);
+    let fit;
+    if (!h) fit = `<div class="callout"><p><b>Vertel kort wie er zou wonen.</b> Dan toetsen we deze woning aan jullie situatie: slaapkamers, thuiswerk, huisdieren en toegankelijkheid.</p><p class="muted" style="margin-top:8px">Je gegevens blijven in deze browser. We vragen geen namen of geboortedata.</p><a class="btn btn-primary btn-sm" href="#/mijn?terug=${encodeURIComponent(p.id)}" style="margin-top:12px">Huishouden invullen</a></div>`;
+    else {
+      const need = roomsNeeded(h), sum = [`${h.adults} ${h.adults === 1 ? "volwassene" : "volwassenen"}`, ...h.children.map((c) => `kind ${AGES[c]}`), h.dog && "hond", h.cat && "kat", h.homeOffice > 0 && `${h.homeOffice} thuiswerkplek${h.homeOffice > 1 ? "ken" : ""}`].filter(Boolean);
+      fit = `<div class="stack" style="gap:16px"><p class="small muted">Jouw huishouden: ${esc(sum.join(", "))}. Nodig: ${need.rooms} ${need.rooms === 1 ? "slaapkamer" : "slaapkamers"}. <a class="link" href="#/mijn?terug=${encodeURIComponent(p.id)}">Aanpassen</a></p>
+        <div class="fit">${checks(p, h).map((c) => `<div class="fit-row"><span class="fit-out fit-${c.o}">${OUT[c.o]}</span><div><b>${esc(c.q)}</b><p class="small" style="margin-top:2px">${esc(c.r)}</p><p class="note" style="margin-top:6px">Op basis van ${BASIS[c.b]}</p></div></div>`).join("")}</div>
+        <p class="note">Dit is geen oordeel over de woning. Het zijn de controles die je zelf zou doen, met de gegevens die we hebben. Jij beslist of het past.</p></div>`;
+    }
+    const titleLine = l.street ? `${l.street} ${l.number ?? ""}` : p.title;
+    return `<article><div class="wrap">
+      <nav class="crumbs" aria-label="Kruimelpad"><a href="#/zoeken">Ontdekken</a><span aria-hidden="true">/</span><a href="#/zoeken?transactie=${p.transaction}">${p.transaction === "huur" ? "Huren" : "Kopen"}</a><span aria-hidden="true">/</span><a href="#/zoeken?transactie=${p.transaction}&plaats=${encodeURIComponent(l.municipality)}">${esc(l.municipality)}</a><span aria-hidden="true">/</span><span aria-current="page">${esc(titleLine)}</span></nav>
+      ${p.origin === "demo" ? `<div class="callout" style="margin-bottom:20px"><b>Demowoning.</b> Deze woning toont hoe HOMEVERSE werkt. ${l.street ? "Het adres is echt, maar huurprijs" : "Huurprijs"}, beschikbaarheid en kenmerken zijn verzonnen. Er is geen advertentie gekoppeld.</div>` : ""}
+      <header class="p-head"><div><p class="eyebrow">${esc(p.type)} · ${p.transaction === "huur" ? "Te huur" : "Te koop"}</p><h1 style="margin-top:8px">${esc(titleLine)}</h1><p class="muted" style="margin-top:8px">${esc(l.postalCode)} ${esc(place(p))} · ${esc(l.province)}</p></div>
+        <div class="p-price"><span class="xs muted">${esc(p.priceLabel)}</span><b class="num">${esc(price(p))}</b>${p.price.status !== "verified" ? badge(p.price.status) : ""}</div></header>
+      <div class="p-gallery">${media(p)}<div class="p-gallery-side">
+        <div class="media" style="background:var(--sage-soft);display:grid;place-items:center;text-align:center;padding:24px"><p class="small muted">Plattegrond<br><span class="xs">Nog niet beschikbaar. Vraag hem aan de ${esc(p.agent ? p.agent.role.toLowerCase() : "eigenaar")}.</span></p></div>
+        <div class="media" style="background:var(--ivory-2);display:grid;place-items:center;text-align:center;padding:24px"><p class="small muted">360°-rondleiding<br><span class="xs">Nog geen opnames voor deze woning.</span></p></div></div></div></div>
+      <nav class="tabs" aria-label="Onderdelen van deze woning"><div class="wrap tabs-in">${[["overzicht", "Overzicht"], ["ligging", "Ligging"], ["leven", "Leven hier"], ["ervaren", "Ervaren"], ["dossier", "Dossier"]].map(([i, t]) => `<a href="#" data-jump="${i}">${t}</a>`).join("")}</div></nav>
+      <div class="wrap p-body"><div>
+        <section id="overzicht" class="p-sec"><h2>Overzicht</h2><p style="max-width:44em">${esc(p.description)}</p>
+          ${p.highlights.length ? `<ul class="specs" style="margin:16px 0 24px">${p.highlights.map((x) => `<li>· ${esc(x)}</li>`).join("")}</ul>` : ""}
+          <dl class="facts">${rows.map(([lab, f, u, fm]) => `<div><dt>${lab}</dt><dd>${factHTML(f, u, fm)}</dd></div>`).join("")}</dl>
+          <p class="note" style="margin-top:12px">${p.origin === "listing" ? `Waarden zonder label zijn bevestigd door ${esc(p.source.name)} (gecontroleerd op ${dt(p.lastVerifiedOn)}). Beweeg over een waarde voor de bron.` : "Alle kenmerken van deze demowoning zijn verzonnen."}</p></section>
+        <section id="ligging" class="p-sec"><h2>Ligging</h2><p class="small" style="margin-bottom:12px">${esc((l.street ? `${l.street} ${l.number ?? ""}, ` : "") + `${l.postalCode} ${l.district ?? l.municipality}`)}</p>
+          <div style="height:320px;border-radius:12px;overflow:hidden;border:1px solid var(--line);position:relative">${mapHTML([p])}</div>
+          <p class="note" style="margin-top:8px">${!l.coords && l.street ? "De positie wordt in de volledige app opgezocht via de geolocatiedienst van Digitaal Vlaanderen. Lukt dat niet, dan tonen we geen punt in plaats van een gok." : l.precision === "straat" ? "Positie bij benadering, op straatniveau. " + esc(l.coordsNote ?? "") : l.precision === "adres" ? "Positie op adresniveau." : "Alleen de gemeente is bekend."}</p>
+          <div class="module" style="margin-top:20px"><div><b>Buurt: scholen, winkels, vervoer en risico's</b><p class="small muted">Komt in fase 6, met OpenStreetMap, De Lijn en de kaarten van VMM en IRCEL.</p></div>${badge("missing", "In ontwikkeling")}</div></section>
+        <section id="leven" class="p-sec"><h2>Leven hier</h2>${fit}</section>
+        <section id="ervaren" class="p-sec"><h2>Ervaren</h2><p class="small muted" style="margin-bottom:16px">Deze onderdelen werken in het v15-prototype en worden stap voor stap overgezet. Wat je straks ziet, is altijd gelabeld: echte opname, reconstructie of ontwerp.</p>
+          ${[["Omgeving in 3D (CityFlow)", "Van de gemeente naar de straat en het gebouw, met officiële gebouwomtrekken.", "Fase 3"], ["Binnen (Living View en RoomFlow)", "Rondlopen en kamers inrichten. Zonder plattegrond is de indeling een schatting, en dat staat erbij.", "Fase 4 en 5"], ["Zon en tuin", "Zonlicht per seizoen met de echte buurgebouwen.", "Fase 5"]].map(([t, d, f]) => `<div class="module"><div><b>${t}</b><p class="small muted">${d}</p></div><span class="badge badge-plain">${f}</span></div>`).join("")}</section>
+        <section id="dossier" class="p-sec"><h2>Dossier</h2>
+          ${p.attention.length ? `<h3 style="font-size:1.25rem;margin-bottom:12px">Aandachtspunten</h3><ul class="list-plain">${p.attention.map((a) => `<li class="attn">${badge(a.status)}<div><b>${esc(a.title)}</b><p class="small">${esc(a.detail)}</p>${a.source ? `<p class="note" style="margin-top:4px">Bron: ${esc(a.source.name)}</p>` : ""}</div></li>`).join("")}</ul>` : ""}
+          ${p.timeline.length ? `<h3 style="font-size:1.25rem;margin:28px 0 12px">Verkoop</h3><ol class="timeline">${p.timeline.map((e) => `<li><b class="small">${esc(e.label)}</b><span class="small num">${fmtDate(e.at, true)}</span></li>`).join("")}</ol>` : ""}
+          ${p.questions.length ? `<h3 style="font-size:1.25rem;margin:28px 0 12px">Vraag dit na</h3><ol class="small" style="padding-left:20px;display:grid;gap:6px;margin:0">${p.questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}</section>
+      </div>
+      <aside class="p-aside" aria-label="Acties">
+        <div class="panel aside-card"><div><span class="xs muted">${esc(p.priceLabel)}</span><p style="font:600 1.75rem/1.1 var(--serif)" class="num">${esc(price(p))}</p></div>${saveBtn(p.id, true)}${cmpBtn(p.id, true)}
+          ${p.source.url && /^https:\/\//.test(p.source.url) ? `<a class="btn btn-primary" href="${esc(p.source.url)}" target="_blank" rel="noopener noreferrer">Bekijk de advertentie ${ICON.ext}</a>` : '<p class="note">Geen oorspronkelijke advertentie: dit is een demowoning.</p>'}</div>
+        <div class="panel aside-card"><p class="small"><b>Bron</b></p><p class="small">${esc(p.source.name)}${p.agent ? ` · ${esc(p.agent.role.toLowerCase())} ${esc(p.agent.name)}` : ""}</p><p class="note">${p.origin === "listing" ? `Laatst gecontroleerd: ${dt(p.lastVerifiedOn)}. HOMEVERSE neemt geen foto's of teksten over uit de advertentie.` : "Demonstratie, gemaakt door HOMEVERSE. Er is geen eigenaar of makelaar bij betrokken."}</p></div>
+        <div class="panel aside-card"><p class="small"><b>Jij beslist</b></p><p class="note">HOMEVERSE geeft inzichten en vragen, geen eindoordeel over de woning.</p></div>
+      </aside></div></article>`;
+  },
+
+  bewaard() {
+    const ids = saved(), list = ids.map((id) => LISTINGS.find((p) => p.id === id)).filter(Boolean), c = compare();
+    return `<div class="wrap"><div class="page-head"><p class="eyebrow">Bewaard</p><h1 style="font-size:var(--fs-2xl);margin-top:8px">Jouw woningen</h1><p>Woningen die je bewaart, blijven in deze browser.</p></div>
+      ${list.length ? `<div class="stack"><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between"><p class="small muted">${list.length} bewaard${c.length ? ` · ${c.length} gekozen om te vergelijken` : ""}</p>${c.length >= 2 ? '<a class="btn btn-primary btn-sm" href="#/vergelijken">Vergelijk de gekozen woningen</a>' : ""}</div><div class="grid-cards">${list.map((p) => card(p)).join("")}</div></div>`
+      : '<div class="empty"><h2 style="font-size:1.5rem">Nog niets bewaard</h2><p>Tik op het hartje bij een woning om ze hier terug te vinden.</p><a class="btn btn-primary" href="#/zoeken">Woningen ontdekken</a></div>'}</div>`;
+  },
+
+  vergelijken() {
+    const list = compare().map((id) => LISTINGS.find((p) => p.id === id)).filter(Boolean);
+    const head = `<div class="wrap"><div class="page-head"><p class="eyebrow">Vergelijken</p><h1 style="font-size:var(--fs-2xl);margin-top:8px">Naast elkaar</h1><p>Zet tot vier woningen naast elkaar. Kies zelf wat voor jou telt; we tonen hoe elke weging berekend wordt. Ontbrekende gegevens tellen niet mee, en dat zie je.</p></div>`;
+    if (list.length < 2) return head + '<div class="empty"><h2 style="font-size:1.5rem">Kies minstens twee woningen</h2><p>Gebruik de vergelijkknop bij een woning. Je kunt er tot vier kiezen.</p><a class="btn btn-primary" href="#/zoeken">Woningen ontdekken</a></div></div>';
+    const W = store.get("hv.weights", { prijs: 2, slpk: 2, opp: 1, perceel: 0, energie: 1 });
+    const CR = [["prijs", "Prijs", (p) => p.price, "lager", ""], ["slpk", "Slaapkamers", (p) => p.bedrooms, "hoger", ""], ["opp", "Woonoppervlakte", (p) => p.livingArea, "hoger", " m²"], ["perceel", "Perceel", (p) => p.plotArea, "hoger", " m²"], ["energie", "Energieverbruik", (p) => p.epcKwh, "lager", " kWh/m²"]];
+    const score = (p) => { let s = 0, ws = 0; const parts = [], miss = [];
+      for (const [k, lab, get, better] of CR) { const w = W[k] || 0; if (!w) continue; const vals = list.map((x) => get(x).value).filter((v) => v != null), v = get(p).value;
+        if (v == null || vals.length < 2) { miss.push(lab); continue; } const lo = Math.min(...vals), hi = Math.max(...vals); const sc = hi === lo ? 1 : better === "hoger" ? (v - lo) / (hi - lo) : (hi - v) / (hi - lo);
+        parts.push(`${lab} ${Math.round(sc * 100)}`); s += sc * w; ws += w; }
+      return { total: ws ? Math.round((s / ws) * 100) : null, parts, miss }; };
+    const mixed = list.some((p) => p.transaction === "huur") && list.some((p) => p.transaction === "koop");
+    const LBL = ["Telt niet", "Een beetje", "Belangrijk", "Heel belangrijk"];
+    return head + `<div class="stack">${mixed ? '<p class="callout">Je vergelijkt huur- en koopwoningen. De prijs is dan niet te vergelijken; zet “Prijs” op “Telt niet”.</p>' : ""}
+      <div class="cmp-wrap"><table class="cmp"><caption class="sr-only">Vergelijking van ${list.length} woningen</caption>
+        <thead><tr><th scope="col"><span class="sr-only">Kenmerk</span></th>${list.map((p) => `<th scope="col"><a href="#/woning/${esc(p.id)}" style="text-decoration:none">${esc(p.location.street ? `${p.location.street} ${p.location.number ?? ""}` : p.title)}</a><div class="xs muted" style="font:400 13px var(--sans);margin-top:4px">${esc(place(p))}${p.origin === "demo" ? " · demo" : ""}</div></th>`).join("")}</tr></thead>
+        <tbody><tr><th scope="row">Prijs</th>${list.map((p) => `<td class="num">${esc(price(p))}${p.price.status !== "verified" ? badge(p.price.status) : ""}</td>`).join("")}</tr>
+          <tr><th scope="row">Type</th>${list.map((p) => `<td>${esc(p.type)}</td>`).join("")}</tr>
+          ${CR.slice(1).map(([, lab, get, , u]) => `<tr><th scope="row">${lab}</th>${list.map((p) => `<td>${factHTML(get(p), u)}</td>`).join("")}</tr>`).join("")}
+          <tr><th scope="row">EPC-label</th>${list.map((p) => `<td>${factHTML(p.epcLabel)}</td>`).join("")}</tr>
+          <tr><th scope="row">Tuin</th>${list.map((p) => `<td>${factHTML(p.garden, "", (v) => (v ? "Ja" : "Nee"))}</td>`).join("")}</tr>
+          <tr><th scope="row">Aandachtspunten</th>${list.map((p) => `<td>${esc(p.attention.filter((a) => a.status !== "demo").map((a) => a.title).join(", ") || "Geen vermeld")}</td>`).join("")}</tr>
+          <tr><th scope="row">Jouw weging</th>${list.map((p) => { const r = score(p); return `<td><b style="font:600 1.5rem var(--serif)">${r.total ?? "–"}</b>${r.total != null ? '<span class="xs muted"> / 100</span>' : ""}<div class="note" style="margin-top:4px">${esc(r.parts.join(" · "))}${r.miss.length ? `<br>Niet beoordeeld: ${esc(r.miss.join(", ").toLowerCase())} (onbekend)` : ""}</div></td>`; }).join("")}</tr>
+        </tbody></table></div>
+      <section class="panel" style="padding:24px"><h2 style="font-size:1.5rem">Wat telt voor jou?</h2>
+        <div class="form-grid" style="margin-top:16px">${CR.map(([k, lab, , better]) => `<label class="field"><span>${lab} (${better} is beter)</span><select class="select" data-weight="${k}">${LBL.map((l, i) => `<option value="${i}"${(W[k] || 0) === i ? " selected" : ""}>${l}</option>`).join("")}</select></label>`).join("")}</div>
+        <p class="note" style="margin-top:16px">Zo wordt de weging berekend: per criterium krijgt de beste woning in deze vergelijking 100 en de minst goede 0; de rest ligt daartussen. Die cijfers worden gemiddeld volgens jouw gewichten. Een criterium zonder gegevens telt voor die woning niet mee. Het cijfer zegt alleen iets over deze vergelijking, niet over de woning op zich.</p>
+        <button type="button" class="btn btn-ghost btn-sm" id="cmpClear" style="margin-top:12px">Vergelijking leegmaken</button></section></div></div>`;
+  },
+
+  mijn(qs) {
+    const h = store.get("hv.household", null) || { adults: 2, children: [], dog: false, cat: false, homeOffice: 0, stepFree: false };
+    const back = new URLSearchParams(qs).get("terug");
+    return `<div class="wrap" style="max-width:880px"><div class="page-head"><p class="eyebrow">Mijn HOMEVERSE</p><h1 style="font-size:var(--fs-2xl);margin-top:8px">Wie zou er wonen?</h1><p>Met deze gegevens toetst HOMEVERSE elke woning aan jullie situatie. Alles is vrijwillig. We vragen geen namen, geen geboortedata en geen inkomen.</p></div>
+      <form class="panel" style="padding:28px" id="hh" data-back="${esc(back ?? "")}"><h2 style="font-size:1.75rem">Huishouden</h2>
+        <div class="form-grid" style="margin-top:20px">
+          <label class="field"><span>Volwassenen</span><select class="select" name="adults">${[1, 2, 3, 4, 5, 6].map((n) => `<option${h.adults === n ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+          <label class="field"><span>Thuiswerkplekken met eigen kamer</span><select class="select" name="homeOffice">${[0, 1, 2].map((n) => `<option value="${n}"${h.homeOffice === n ? " selected" : ""}>${n || "Geen"}</option>`).join("")}</select></label></div>
+        <fieldset style="border:0;padding:0;margin:24px 0 0"><legend class="small" style="font-weight:600;margin-bottom:8px">Kinderen (leeftijdsgroep)</legend><div class="checks" id="kids">
+          ${h.children.map((c, i) => `<span class="chip">${AGES[c]}<button type="button" class="btn btn-ghost btn-sm" style="min-height:28px;padding:0 6px" data-kid="${i}" aria-label="Kind van ${AGES[c]} verwijderen">×</button></span>`).join("")}
+          <select class="select" style="width:auto;min-height:40px" id="addKid" aria-label="Kind toevoegen"><option value="">+ Kind toevoegen</option>${Object.entries(AGES).map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></div></fieldset>
+        <fieldset style="border:0;padding:0;margin:24px 0 0"><legend class="small" style="font-weight:600;margin-bottom:8px">Verder</legend><div class="checks">
+          <label class="chip"><input type="checkbox" name="dog"${h.dog ? " checked" : ""}> Hond</label><label class="chip"><input type="checkbox" name="cat"${h.cat ? " checked" : ""}> Kat</label><label class="chip"><input type="checkbox" name="stepFree"${h.stepFree ? " checked" : ""}> Wonen zonder trappen nodig</label></div></fieldset>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:28px"><button class="btn btn-primary" type="submit">${back ? "Bewaren en terug naar de woning" : "Bewaren"}</button><button class="btn btn-ghost" type="button" id="hhClear">Gegevens wissen</button><span class="small muted" role="status" id="hhMsg"></span></div>
+        <p class="note" style="margin-top:16px">Deze gegevens blijven in deze browser. Ze worden niet gedeeld of verkocht.</p></form></div>`;
+  },
+
+  nieuwbouw() {
+    return `<div class="wrap" style="max-width:880px"><div class="page-head"><p class="eyebrow">Nieuwbouw</p><h1 style="font-size:var(--fs-2xl);margin-top:8px">Nieuwbouwprojecten</h1><p>Bij nieuwbouw heeft de ontwikkelaar vaak al plannen en 3D-modellen. Dat maakt een volledige rondleiding vóór de bouw mogelijk.</p></div>
+      <div class="empty"><h2 style="font-size:1.5rem">Nog geen projecten gekoppeld</h2><p>We tonen hier alleen projecten van ontwikkelaars met wie we een akkoord hebben over plannen en beelden.</p><a class="btn btn-secondary" href="#/zoeken">Bekijk het huidige aanbod</a></div></div>`;
+  },
+
+  bronnen() {
+    const real = LISTINGS.filter((p) => p.origin === "listing").length;
+    const S = [["immo.notaris.be", "Openbare verkopen van notarissen", "Alleen feiten en een link naar de advertentie. Geen foto's of teksten.", "Gekoppeld (4 woningen)"], ["Makelaarssoftware (Skarabee, Whise e.a.)", "Huur- en koopaanbod", "Alleen met een contract per makelaar.", "Nog niet gekoppeld"], ["Immoweb, Zimmo, Immovlan", "Huur- en koopaanbod", "Alleen via een officieel akkoord. HOMEVERSE scrapet niet.", "Nog niet gekoppeld"], ["OpenStreetMap, De Lijn, VMM, IRCEL", "Buurt, vervoer, overstroming, luchtkwaliteit", "Open data met bron en datum per laag.", "Volgt in fase 6"]];
+    return `<div class="wrap" style="max-width:960px"><div class="page-head"><p class="eyebrow">Over de gegevens</p><h1 style="font-size:var(--fs-2xl);margin-top:8px">Bronnen en dekking</h1><p>Deze versie bevat <b>${LISTINGS.length}</b> woningen: ${real} echte openbare verkopen en ${LISTINGS.length - real} demowoningen (stand van __DATE__). Dat is een klein deel van de Belgische markt.</p></div>
+      <div class="cmp-wrap"><table class="cmp" style="min-width:720px"><thead><tr><th scope="col">Bron</th><th scope="col">Waarvoor</th><th scope="col">Hoe</th><th scope="col">Status</th></tr></thead><tbody>${S.map((r) => `<tr><th scope="row" style="color:var(--text);font-weight:600">${r[0]}</th><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("")}</tbody></table></div>
+      <section class="section" style="padding-top:48px"><h2 style="font-size:var(--fs-xl)">Privacy</h2><div class="stack small" style="margin-top:16px;gap:12px;max-width:44em"><p>Je huishouden, bewaarde woningen en vergelijkingen blijven in deze browser.</p><p>We vragen geen namen of geboortedata van kinderen; een leeftijdsgroep volstaat. We verkopen of delen geen profielen.</p></div></section></div>`;
+  },
+
+  notfound() {
+    return '<div class="wrap" style="max-width:720px"><div class="page-head"><p class="eyebrow">Niet gevonden</p><h1 style="font-size:var(--fs-2xl);margin-top:8px">Deze pagina of woning bestaat niet (meer)</h1></div><a class="btn btn-primary" href="#/zoeken">Woningen ontdekken</a></div>';
+  },
+};
+
+function searchForm() {
+  return `<form class="search" role="search" aria-label="Woningen zoeken" id="search">
+    <div class="seg" role="group" aria-label="Huren of kopen"><button type="button" data-t="huur" aria-pressed="true">Huren</button><button type="button" data-t="koop" aria-pressed="false">Kopen</button></div>
+    <div class="search-row">
+      <label class="field"><span>Waar wil je wonen?</span><input class="input" name="plaats" placeholder="Gemeente, postcode of straat" autocomplete="off"></label>
+      <label class="field"><span>Type</span><select class="select" name="type"><option value="">Alle types</option>${TYPES.map((t) => `<option>${t}</option>`).join("")}</select></label>
+      <label class="field"><span id="budgetLabel">Maximale huur</span><select class="select" name="prijsMax" id="budget"></select></label>
+      <label class="field"><span>Slaapkamers</span><select class="select" name="slaapkamers"><option value="">Om het even</option>${[1, 2, 3, 4].map((n) => `<option value="${n}">${n}+</option>`).join("")}</select></label>
+      <button class="btn btn-primary" type="submit">${ICON.search} Zoeken</button></div></form>`;
+}
+const BUDGET = { huur: [600, 700, 800, 900, 1000, 1250, 1500, 2000], koop: [200000, 250000, 300000, 350000, 400000, 500000, 750000] };
+function fillBudget(t) { const b = $("#budget"); if (!b) return; b.innerHTML = `<option value="">Geen maximum</option>` + BUDGET[t].map((n) => `<option value="${n}">${eur.format(n)}${t === "huur" ? " / maand" : ""}</option>`).join(""); $("#budgetLabel").textContent = t === "huur" ? "Maximale huur" : "Maximale prijs"; }
+
+// ---------- navigatie ----------
+const NAV = [["#/zoeken", "Ontdekken", (r, q) => r === "zoeken" && !q.get("transactie")], ["#/zoeken?transactie=huur", "Huren", (r, q) => r === "zoeken" && q.get("transactie") === "huur"], ["#/zoeken?transactie=koop", "Kopen", (r, q) => r === "zoeken" && q.get("transactie") === "koop"], ["#/nieuwbouw", "Nieuwbouw", (r) => r === "nieuwbouw"], ["#/bewaard", "Bewaard", (r) => r === "bewaard" || r === "vergelijken"], ["#/mijn", "Mijn HOMEVERSE", (r) => r === "mijn"]];
+function refreshChrome() {
+  const [r, qs] = route(); const q = new URLSearchParams(qs);
+  const links = NAV.map(([h, l, m]) => `<a href="${h}"${m(r, q) ? ' aria-current="page"' : ""}>${l}</a>`).join("");
+  $("#nav").innerHTML = links; $("#mnav").innerHTML = links;
+  const n = saved().length;
+  $("#savedLink").innerHTML = ICON.heart + (n ? `<span class="count" aria-hidden="true">${n}</span>` : ""); $("#savedLink").setAttribute("aria-label", `Bewaarde woningen${n ? ", " + n : ""}`);
+  document.querySelectorAll("[data-save]").forEach((b) => { const on = saved().includes(b.dataset.save); b.setAttribute("aria-pressed", on); if (b.classList.contains("btn")) b.innerHTML = `${ICON.heart} ${on ? "Bewaard" : "Bewaren"}`; else b.setAttribute("aria-label", on ? "Niet meer bewaren" : "Bewaren"); });
+  const c = compare();
+  document.querySelectorAll("[data-cmp]").forEach((b) => { const on = c.includes(b.dataset.cmp); b.setAttribute("aria-pressed", on); b.disabled = !on && c.length >= 4; if (b.classList.contains("btn")) b.innerHTML = `${ICON.cmp} ${on ? "In vergelijking" : "Vergelijken"}`; });
+  $("#tray").innerHTML = c.length && r !== "vergelijken" ? `<div class="tray" role="region" aria-label="Vergelijking"><span>${c.length}/4 gekozen</span><button type="button" class="btn btn-ghost btn-sm" id="trayClear">Wissen</button>${c.length < 2 ? '<span class="xs" style="padding-right:12px;opacity:.8">Kies er nog één</span>' : '<a class="btn btn-secondary btn-sm" href="#/vergelijken">Vergelijk</a>'}</div>` : "";
+}
+function route() { const h = location.hash.replace(/^#\/?/, ""); const [path, qs = ""] = h.split("?"); return [path || "home", qs]; }
+function render() {
+  const [r, qs] = route(); const [page, arg] = r.split("/");
+  const fn = PAGES[page];
+  $("#inhoud").innerHTML = page === "woning" ? PAGES.woning(decodeURIComponent(arg || "")) : fn ? fn(qs) : PAGES.notfound();
+  $("#mnav").dataset.open = "false"; $("#menuBtn").setAttribute("aria-expanded", "false");
+  document.title = (page === "woning" ? (LISTINGS.find((p) => p.id === arg)?.title ?? "Niet gevonden") + " · " : "") + "HOMEVERSE";
+  refreshChrome(); bind(); window.scrollTo(0, 0);
+}
+
+// ---------- interactie ----------
+function bind() {
+  const s = $("#search");
+  if (s) { let t = "huur"; fillBudget(t);
+    s.querySelectorAll("[data-t]").forEach((b) => b.onclick = () => { t = b.dataset.t; s.querySelectorAll("[data-t]").forEach((x) => x.setAttribute("aria-pressed", x === b)); fillBudget(t); });
+    s.onsubmit = (e) => { e.preventDefault(); const d = new FormData(s); location.hash = "#/zoeken" + toQuery({ transaction: t, place: (d.get("plaats") || "").trim() || undefined, type: d.get("type") || undefined, priceMax: d.get("prijsMax") ? Number(d.get("prijsMax")) : undefined, bedroomsMin: d.get("slaapkamers") ? Number(d.get("slaapkamers")) : undefined }); }; }
+  const f = $("#filters");
+  if (f) { const apply = () => { const d = new FormData(f); const pm = Number(String(d.get("prijsMax") || "").replace(/\D/g, "")); location.hash = "#/zoeken" + toQuery({ place: (d.get("plaats") || "").trim() || undefined, transaction: d.get("transactie") || undefined, type: d.get("type") || undefined, priceMax: pm > 0 ? pm : undefined, bedroomsMin: d.get("slaapkamers") ? Number(d.get("slaapkamers")) : undefined, garden: d.get("tuin") === "ja" || undefined, sort: d.get("sorteer") }); };
+    f.querySelectorAll("select, input[type=checkbox]").forEach((el) => el.onchange = apply); f.querySelectorAll("input.input").forEach((el) => el.onblur = () => el.defaultValue !== el.value && apply()); f.onsubmit = (e) => { e.preventDefault(); apply(); }; }
+  document.querySelectorAll("[data-view]").forEach((b) => b.onclick = () => { $("#results").dataset.view = b.dataset.view; document.querySelectorAll("[data-view]").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
+  document.querySelectorAll("[data-jump]").forEach((a) => a.onclick = (e) => { e.preventDefault(); document.getElementById(a.dataset.jump)?.scrollIntoView({ behavior: "smooth" }); });
+  document.querySelectorAll("[data-weight]").forEach((sel) => sel.onchange = () => { const w = store.get("hv.weights", { prijs: 2, slpk: 2, opp: 1, perceel: 0, energie: 1 }); w[sel.dataset.weight] = Number(sel.value); store.set("hv.weights", w); const y = window.scrollY; render(); window.scrollTo(0, y); });
+  const cc = $("#cmpClear"); if (cc) cc.onclick = () => { store.set("hv.compare", []); render(); };
+  const hh = $("#hh");
+  if (hh) { const cur = () => store.get("hv.household", null) || { adults: 2, children: [], dog: false, cat: false, homeOffice: 0, stepFree: false };
+    let draft = cur();
+    const bindDraft = () => { const form = $("#hh");
+      form.querySelector("[name=adults]").value = draft.adults; form.querySelector("[name=homeOffice]").value = draft.homeOffice;
+      form.querySelector("[name=dog]").checked = draft.dog; form.querySelector("[name=cat]").checked = draft.cat; form.querySelector("[name=stepFree]").checked = draft.stepFree;
+      $("#kids").innerHTML = draft.children.map((c, i) => `<span class="chip">${AGES[c]}<button type="button" class="btn btn-ghost btn-sm" style="min-height:28px;padding:0 6px" data-kid="${i}" aria-label="Kind van ${AGES[c]} verwijderen">×</button></span>`).join("") + `<select class="select" style="width:auto;min-height:40px" id="addKid" aria-label="Kind toevoegen"><option value="">+ Kind toevoegen</option>${Object.entries(AGES).map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>`;
+      const read = () => { draft.adults = Number(form.querySelector("[name=adults]").value); draft.homeOffice = Number(form.querySelector("[name=homeOffice]").value); draft.dog = form.querySelector("[name=dog]").checked; draft.cat = form.querySelector("[name=cat]").checked; draft.stepFree = form.querySelector("[name=stepFree]").checked; };
+      $("#addKid").onchange = (e) => { read(); if (e.target.value) { draft.children = [...draft.children, e.target.value].slice(0, 8); bindDraft(); } };
+      form.querySelectorAll("[data-kid]").forEach((b) => b.onclick = () => { read(); draft.children = draft.children.filter((_, j) => j !== Number(b.dataset.kid)); bindDraft(); });
+      form.onsubmit = (e) => { e.preventDefault(); read(); store.set("hv.household", draft); const back = form.dataset.back; if (back) location.hash = `#/woning/${back}`; else $("#hhMsg").textContent = "Bewaard in deze browser."; };
+      $("#hhClear").onclick = () => { store.set("hv.household", null); draft = { adults: 2, children: [], dog: false, cat: false, homeOffice: 0, stepFree: false }; bindDraft(); $("#hhMsg").textContent = "Gegevens gewist."; }; };
+    bindDraft(); }
+}
+document.addEventListener("click", (e) => {
+  const s = e.target.closest("[data-save]"); if (s) { e.preventDefault(); toggleIn("hv.saved", s.dataset.save); if (route()[0] === "bewaard") render(); return; }
+  const c = e.target.closest("[data-cmp]"); if (c) { e.preventDefault(); toggleIn("hv.compare", c.dataset.cmp, 4); return; }
+  if (e.target.closest("#trayClear")) { store.set("hv.compare", []); refreshChrome(); }
+});
+$("#menuBtn").onclick = () => { const m = $("#mnav"), open = m.dataset.open !== "true"; m.dataset.open = open; $("#menuBtn").setAttribute("aria-expanded", open); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#mnav").dataset.open = "false"; $("#menuBtn").setAttribute("aria-expanded", "false"); } });
+window.addEventListener("hashchange", render);
+render();
+</script>
+</body>
+</html>
