@@ -338,6 +338,8 @@ body.wvopen #side,body.wvopen #strip{display:none!important}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}.acts button{background:rgba(244,239,228,.08);border:1px solid rgba(226,199,126,.3);color:var(--cream);border-radius:10px;padding:8px;font:600 11.5px Inter,sans-serif;cursor:pointer;text-align:left}.acts button:disabled{opacity:.45;cursor:default}
 #cfleft.min{bottom:auto}#cfleft.min .cfsec{display:none}#cfleft.min .cfh{margin:0}.cfh{cursor:pointer}.cfh .tog{font-size:13px;opacity:.6}
 @media (max-width:760px){#cfleft{top:auto;bottom:96px;left:8px;right:56px;width:auto;max-height:42vh}#cfleft.min{top:auto;bottom:96px}#cfscene{display:none}#cfleft.mhide{display:none}#cfset{left:8px;right:56px;width:auto;top:auto;bottom:96px;max-height:50vh;z-index:4}#cftitle{display:none}#cfright{right:8px;top:38%}#cfright button{width:38px;height:38px}#cfbar{bottom:calc(env(safe-area-inset-bottom) + 8px)}.cfsc button{padding:6px 8px;font-size:10.5px}#cftop .cfbtn{padding:6px 10px;font-size:11.5px}#cfscenephoto{right:56px;bottom:auto;top:110px}#cfscenephoto img{width:130px;height:84px}}
+/* toetsenbordfocus zichtbaar maken; muis en aanraking blijven zoals ze waren */
+:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
 </style>
 <script type="importmap">
 {"imports":{
@@ -411,7 +413,7 @@ body.wvopen #side,body.wvopen #strip{display:none!important}
 <div id="top">
   <div class="brand">HOME<b>VERSE</b><span class="rf"> · RoomFlow</span></div>
   <div id="search"><input id="q" placeholder="Zoek een adres of plak een link" autocomplete="off"><ul id="sugg"></ul></div>
-  <div id="timebar"><button id="play" title="Speel de dag af">▶</button><span class="ic">☀︎</span><input id="time" type="range" min="6" max="23" step="0.25" value="14"><span class="ic">☾</span><span id="timelbl">14:00</span></div>
+  <div id="timebar"><button id="play" title="Speel de dag af">▶</button><span class="ic" aria-hidden="true">☀︎</span><input id="time" aria-label="Tijdstip" type="range" min="6" max="23" step="0.25" value="14"><span class="ic" aria-hidden="true">☾</span><span id="timelbl">14:00</span></div>
   <span id="bepill" class="bepill off">○ Zonder server</span><span id="cloudpill" class="bepill off" title="Cloud">☁ Lokaal</span><button id="photo" class="ib wide" title="Fotorealistisch buiten: CityFlow met Google 3D Maps">📷<span> Foto</span></button><button id="theme" class="ib" title="Licht of donker">☀</button><button class="ib" onclick="document.querySelector('[data-m=profile]').click()" title="Over jou">☺</button>
 </div>
 <div id="homes"></div>
@@ -827,6 +829,15 @@ const jsonOk = async r => { const j = await r.json().catch(() => ({})); if (!r.o
 function showErr(m) { const e = $('#err'); e.textContent = m; e.style.display = 'block'; clearTimeout(showErr.t); showErr.t = setTimeout(() => e.style.display = 'none', 6000); }
 window.addEventListener('error', e => showErr('Fout: ' + (e.message || e)));
 const setLoad = m => { $('#loadmsg').textContent = m; };
+// Schermlezers: knoppen en velden zonder naam krijgen hun title of placeholder als aria-label.
+function a11yNames(root = document) {
+  root.querySelectorAll('button:not([aria-label]),input:not([aria-label]),select:not([aria-label]),textarea:not([aria-label])').forEach(el => {
+    if (el.labels && el.labels.length) return;
+    const t = el.title || el.placeholder || (el.tagName === 'BUTTON' && el.textContent.trim() === '×' ? 'Sluiten' : '');
+    if (t && !(el.tagName === 'BUTTON' && /[A-Za-zÀ-ÿ]{2}/.test(el.textContent))) el.setAttribute('aria-label', t);
+  });
+}
+a11yNames(); { let t = 0; new MutationObserver(() => { clearTimeout(t); t = setTimeout(a11yNames, 250); }).observe(document.body, { childList: true, subtree: true }); }
 
 // ------------------------------------------------------------------ gegevens ophalen (live, met terugval)
 async function geocode(L) {
