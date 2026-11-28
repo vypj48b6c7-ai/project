@@ -1882,21 +1882,21 @@ function renderSide() {
   const note = `<div class="note">${src} De indeling binnen is <b>berekend</b> uit die maten en de advertentie (${L.beds} slaapkamers, ${L.baths} badkamer${L.baths > 1 ? 's' : ''}), niet uit een grondplan. Muren binnen zijn dus een schatting.</div>`;
   let html = '';
   if (mode === 'outside') {
-    html = `<h2>${L.street} ${L.nr} ${favBtn(L)}</h2><div class="sub">${L.pc} ${L.city} · ${L.type}</div><div class="price">${priceTxt(L)}</div>${facts}
+    html = `<h2>${esc(L.street)} ${esc(L.nr)} ${favBtn(L)}</h2><div class="sub">${esc(L.pc)} ${esc(L.city)} · ${esc(L.type)}</div><div class="price">${priceTxt(L)}</div>${facts}
       <div class="acts"><button data-act="walk">◧ Binnen bekijken</button><button data-act="city">⌘ Buiten bekijken · CityFlow</button><button data-act="video" disabled title="HOMEVERSE Studio volgt">▶ Video (volgt)</button><button data-act="near">◎ Buurt analyseren</button><button data-act="mob">🚆 Mobiliteit</button><button data-act="sun">☀ Simuleren</button></div>
       <div class="sub" style="margin-top:10px">Tik op een verdieping: ze licht op. Tik nog eens om binnen te stappen.</div>${lvls}${note}${salesHTML()}`;
   } else if (mode === 'plan') {
     const lv = world.levels[state.level];
-    html = `<h2>${lv.name}</h2><div class="sub">${L.street} ${L.nr} · tik op een kamer om binnen te wandelen</div>${lvls}
+    html = `<h2>${esc(lv.name)}</h2><div class="sub">${esc(L.street)} ${esc(L.nr)} · tik op een kamer om binnen te wandelen</div>${lvls}
       <div style="margin-top:8px">${lv.rooms.filter(r => r.name !== 'Gang').map(r => `<div class="rm" data-r="${r.id}"><span>${r.name}</span><span>± ${r.area.toFixed(1)} m²</span></div>`).join('')}</div>${note}`;
   } else if (mode === 'walk') {
     const rm = state.room;
     html = `<h2>${rm ? rm.name : ''}</h2><div class="sub">${rm ? world.levels[levelOf(rm)].name + ' · ± ' + rm.area.toFixed(1) + ' m² (geschat)' : ''}</div>${lvls}${note}`;
   } else if (mode === 'info') { html = dossierHTML(L); } else if (mode === 'city') { html = cityflowHTML(L) + weekHTML(L); } else if (mode === 'sun') { html = sunHTML(L) + gardenStudioHTML(); } else if (mode === 'compare') { LISTINGS.forEach(x => official(x)); html = compareHTML(); } else if (mode === 'system') { html = systemHTML(); } else if (mode === 'xinfo') {
-    html = `<h2>${L.street} ${L.nr}</h2><div class="sub">${L.pc} ${L.city} · ${L.type}</div><div class="price">${fmt(L.price)}</div>
-      <div class="sub" style="margin-top:6px"><b>${L.sale}</b><br>${L.dates}<br>Notaris: ${L.notary}</div>${facts}
+    html = `<h2>${esc(L.street)} ${esc(L.nr)}</h2><div class="sub">${esc(L.pc)} ${esc(L.city)} · ${esc(L.type)}</div><div class="price">${fmt(L.price)}</div>
+      <div class="sub" style="margin-top:6px"><b>${esc(L.sale)}</b><br>${esc(L.dates)}<br>Notaris: ${esc(L.notary)}</div>${facts}
       <div class="note"><b>Aandachtspunten uit de advertentie</b><br>${L.extra.map(x => '• ' + x).join('<br>')}</div>${note}
-      <div class="status">Bron: openbaar notarisplatform, gecontroleerd op 26 november 2026 · <a href="${L.url}" target="_blank" rel="noopener">Bekijk de advertentie</a><br>
+      <div class="status">Bron: openbaar notarisplatform, gecontroleerd op 26 november 2026 · <a href="${safeUrl(L.url)}" target="_blank" rel="noopener">Bekijk de advertentie</a><br>
       Adres: ${world.addr ? 'Adressenregister (live)' : 'niet gevonden, terugval'} · Luchtfoto: ${world.orthoOk ? 'Digitaal Vlaanderen (live)' : 'niet geladen'} · Ligging: ${state.llLive ? 'OpenStreetMap' : 'benadering'}</div>`;
   }
   el.classList.toggle('wide', mode === 'compare' || mode === 'system');
@@ -1924,7 +1924,7 @@ function updateLabels() {
   const lv = world.levels[state.level], y0 = world.house.levels[state.level].y0;
   if (!labelEls.size) for (const rm of lv.rooms) {
     if (rm.name === 'Gang') continue;
-    const d = document.createElement('div'); d.className = 'lbl'; d.innerHTML = `<b>${rm.name}</b><i>${rm.area.toFixed(0)} m²</i>`; d.onclick = () => go('walk', false, rm);
+    const d = document.createElement('div'); d.className = 'lbl'; d.innerHTML = `<b>${esc(rm.name)}</b><i>${rm.area.toFixed(0)} m²</i>`; d.onclick = () => go('walk', false, rm);
     box.appendChild(d); labelEls.set(rm, d);
   }
   for (const [rm, d] of labelEls) {
@@ -1941,6 +1941,7 @@ $('#g3dclose').onclick = () => { $('#g3d').style.display = 'none'; };
 const DATA = {};                 // per woning: ligging, officiële gegevens, buurt, weer, tuin
 const D_ = L => (DATA[L.id] ||= {});
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeUrl = u => /^https?:\/\//i.test(String(u ?? '')) ? esc(u) : '#';
 const eur = v => '€ ' + Math.round(v).toLocaleString('nl-BE');
 const haversine = (a, b) => { const R = 6371000, r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 const BADGE = { ok: ['#3f8f5a', 'Bevestigd'], att: ['#c08a2b', 'Aandacht'], risk: ['#b0503a', 'Bevestigd risico'], unk: ['#7b847e', 'Onbekend'], calc: ['#3f7fae', 'Berekend'], load: ['#7b847e', 'Laden…'] };
@@ -2208,7 +2209,7 @@ async function ensureMap() {
     map.on('click', 'pois', e => { const p = e.features[0].properties; new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat).setHTML(`<b>${esc(p.n)}</b><br>${esc(p.d)}`).addTo(map); });
   });
   for (const L of LISTINGS) {
-    const el = document.createElement('button'); el.className = 'mk'; el.innerHTML = `<b>${eur(L.price)}</b><span>${L.short}</span>`;
+    const el = document.createElement('button'); el.className = 'mk'; el.innerHTML = `<b>${eur(L.price)}</b><span>${esc(L.short)}</span>`;
     el.onclick = (e) => { e.stopPropagation(); selectOnMap(L); };
     const m = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([L.ll[1], L.ll[0]]).addTo(map);
     mapMarkers.push([L, m]);
@@ -2224,7 +2225,7 @@ function selectOnMap(L) {
   const loc = D_(L).loc; const ll = loc ? loc.ll : L.ll;
   map.flyTo({ center: [ll[1], ll[0]], zoom: 16.5, pitch: 55, bearing: -20, duration: 2200 });
   const cd = countdown(L);
-  $('#mapcard').innerHTML = `<div class="mc-h"><div><div class="price">${priceTxt(L)} ${favBtn(L)}</div><b>${L.street} ${L.nr}</b><br><small>${L.pc} ${L.city} · ${L.type} · ${L.beds} slpk${L.plot ? ' · perceel ' + L.plot + ' m²' : ''}${L.epc ? ' · EPC ' + L.epc : ''}</small></div><button class="x" onclick="this.parentNode.parentNode.style.display='none'">×</button></div>
+  $('#mapcard').innerHTML = `<div class="mc-h"><div><div class="price">${priceTxt(L)} ${favBtn(L)}</div><b>${esc(L.street)} ${esc(L.nr)}</b><br><small>${esc(L.pc)} ${esc(L.city)} · ${esc(L.type)} · ${L.beds} slpk${L.plot ? ' · perceel ' + L.plot + ' m²' : ''}${L.epc ? ' · EPC ' + L.epc : ''}</small></div><button class="x" onclick="this.parentNode.parentNode.style.display='none'">×</button></div>
     <div class="cd">${badge(cd.k)} ${cd.t}</div>
     <div class="mc-b"><button class="btn gold" data-go="outside">Bekijk de woning</button><button class="btn" data-go="walk">Stap binnen</button><button class="btn" data-go="city">Buurt</button><button class="btn" data-go="info">Dossier</button></div>`;
   $('#mapcard').style.display = 'block'; $('#mapcard').querySelectorAll('.fav').forEach(b => b.onclick = () => { toggleFav(L); selectOnMap(L); });
@@ -2304,10 +2305,10 @@ function weatherBlock(L) {
 }
 function dossierHTML(L) {
   const cd = countdown(L);
-  return `<h2>${L.street} ${L.nr} ${favBtn(L)}</h2><div class="sub">${L.pc} ${L.city} · ${L.type}</div><div class="price">${priceTxt(L)}</div>
+  return `<h2>${esc(L.street)} ${esc(L.nr)} ${favBtn(L)}</h2><div class="sub">${esc(L.pc)} ${esc(L.city)} · ${esc(L.type)}</div><div class="price">${priceTxt(L)}</div>
     <div class="cd">${badge(cd.k)} ${cd.t}</div>
     ${L.saleStart ? sec('Verkoop en tijdlijn', `<div class="tl"><div><b>Bezoek</b><span>${esc(L.visits)}</span></div><div><b>Bieden start</b><span>${fmtDate(L.saleStart)}</span></div><div><b>Bieden sluit</b><span>${fmtDate(L.saleEnd)}</span></div><div><b>Daarna</b><span>toewijzing door de notaris; bij een online verkoop kan het eindbod hoger liggen dan de instelprijs</span></div></div>
-      <small class="mut">${esc(L.sale)} · notaris ${esc(L.notary)} · <a href="${L.url}" target="_blank" rel="noopener">Bekijk de advertentie</a></small>`, true) : ''}
+      <small class="mut">${esc(L.sale)} · notaris ${esc(L.notary)} · <a href="${safeUrl(L.url)}" target="_blank" rel="noopener">Bekijk de advertentie</a></small>`, true) : ''}
     ${sec('Risico\'s en aandachtspunten', riskRows(L), true)}
     ${sec('Kosten', costBlock(L))}
     ${sec('Advertentie naast officiële gegevens', compareRows(L))}
@@ -2319,10 +2320,10 @@ function dossierHTML(L) {
 }
 function cityHTML(L) {
   const d = D_(L), p = d.pois;
-  if (!p) return `<h2>Buurt</h2><div class="sub">${L.street} ${L.nr}, ${L.city}</div><small class="mut">${d.poisErr ? 'OpenStreetMap antwoordde niet. Probeer het later opnieuw.' : 'Voorzieningen worden opgehaald uit OpenStreetMap…'}</small><button class="btn" id="g3dbtn" style="margin-top:10px">Buurt in Google 3D</button>`;
+  if (!p) return `<h2>Buurt</h2><div class="sub">${esc(L.street)} ${esc(L.nr)}, ${esc(L.city)}</div><small class="mut">${d.poisErr ? 'OpenStreetMap antwoordde niet. Probeer het later opnieuw.' : 'Voorzieningen worden opgehaald uit OpenStreetMap…'}</small><button class="btn" id="g3dbtn" style="margin-top:10px">Buurt in Google 3D</button>`;
   const groups = POICAT.map(([k, n, , c]) => { const its = p.filter(o => o.cat === k).slice(0, k === 'train' ? 2 : 4); if (!its.length) return ''; return `<div class="pg"><b style="color:${c}">● ${n}</b>${its.map(o => `<div class="kv"><span>${esc(o.name)}</span><b>${o.dist < 1000 ? Math.round(o.dist) + ' m' : (o.dist / 1000).toFixed(1) + ' km'} · ${Math.max(1, Math.round(o.dist / 80))} min</b></div>`).join('')}</div>`; }).join('');
   const within = k => p.filter(o => o.cat === k && o.dist <= 1000).length;
-  return `<h2>Buurt</h2><div class="sub">${L.street} ${L.nr}, ${L.city} · binnen 1 km (gouden cirkel)</div>
+  return `<h2>Buurt</h2><div class="sub">${esc(L.street)} ${esc(L.nr)}, ${esc(L.city)} · binnen 1 km (gouden cirkel)</div>
     <div class="facts"><div class="fact">Scholen<b>${within('school')}</b></div><div class="fact">Winkels<b>${within('shop')}</b></div><div class="fact">Haltes<b>${within('bus')}</b></div><div class="fact">Zorg<b>${within('health')}</b></div></div>
     ${groups}<small class="mut">Wandeltijd geschat aan 80 m per minuut in vogelvlucht. Bron: OpenStreetMap.</small>
     <button class="btn gold" id="g3dbtn" style="margin-top:10px">Buurt in Google 3D</button>`;
@@ -2340,7 +2341,7 @@ function compareHTML() {
     ['Renovatieplicht', L => renoDuty(L) ? 'ja, label D' : 'nee'], ['Registratie', L => { const r = regTax(L); return Math.round(r.rate * 100) + '% · ' + eur(r.amount); }],
     ['Bieden sluit', L => !L.saleEnd ? '—' : new Date(L.saleEnd).toLocaleDateString('nl-BE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Brussels' })], ['Verwarming', L => L.heating], ['Voorkooprecht', L => /ja|RUP|stadsgezicht/.test(L.pre) ? 'ja' : 'na te vragen'],
     ['Zon tuin juni', L => D_(L).garden ? D_(L).garden.h.jun.toFixed(1) + ' u' : '—'], ['Overstroming (VMM)', L => { const f = (D_(L).off || {}).flood; return f === 'hit' ? 'zone' : f === 'none' ? 'geen zone' : '—'; }]];
-  return `<h2>Vergelijk</h2><div class="sub">Je woningen naast elkaar</div><div class="cmpwrap"><table class="cmp cmp4"><tr><th></th>${LISTINGS.map(L => `<th><a href="#" data-l="${L.id}">${L.short}</a></th>`).join('')}</tr>
+  return `<h2>Vergelijk</h2><div class="sub">Je woningen naast elkaar</div><div class="cmpwrap"><table class="cmp cmp4"><tr><th></th>${LISTINGS.map(L => `<th><a href="#" data-l="${L.id}">${esc(L.short)}</a></th>`).join('')}</tr>
     ${rows.map(([n, f]) => `<tr><td>${n}</td>${LISTINGS.map(L => `<td>${esc(f(L))}</td>`).join('')}</tr>`).join('')}</table></div>
     <small class="mut">"—" betekent nog niet berekend: open die woning of de module Zon.</small>`;
 }
@@ -2476,8 +2477,8 @@ function cityflowHTML(L) {
     body = `<p class="small">Het dichtstbij vanaf je voordeur, in vogelvlucht:</p>${ns.map(([k, n, o]) => { const c = (POICAT.find(x => x[0] === o.cat) || [])[3] || '#c8a24a'; return `<div class="kv lnk" data-poi="${p.indexOf(o)}"><span><b style="color:${c}">●</b> ${n}: ${esc(o.name)}</span><b>${o.dist < 1000 ? Math.round(o.dist) + ' m' : (o.dist / 1000).toFixed(1) + ' km'} · 🚶 ${Math.max(1, Math.round(o.dist / 80))} · 🚲 ${Math.max(1, Math.round(o.dist / 1000 / 15 * 60))} min</b></div>`; }).join('') || '<small class="mut">Niets gevonden binnen 1,5 km.</small>'}
       <button class="btn gold big" id="cfIn" style="margin-top:10px">Stap binnen in RoomFlow</button><small class="mut">Of tik nog eens op de woning.</small>`;
   } else if (!p) body = `<small class="mut">${d.poisErr ? 'OpenStreetMap antwoordde niet.' : 'Voorzieningen ophalen uit OpenStreetMap…'}</small>`;
-  else if (CF.step === 'straat') body = `<p class="small">Je staat op straat voor ${esc(L.street)} ${L.nr}. Sleep om rond te kijken. De buren komen uit de officiële gebouwomtrek (GRB), de straat uit de luchtfoto.</p>
-      <div class="facts"><div class="fact">Gevels<b>${L.facades}</b></div><div class="fact">Type<b>${L.type}</b></div></div>${tod}`;
+  else if (CF.step === 'straat') body = `<p class="small">Je staat op straat voor ${esc(L.street)} ${esc(L.nr)}. Sleep om rond te kijken. De buren komen uit de officiële gebouwomtrek (GRB), de straat uit de luchtfoto.</p>
+      <div class="facts"><div class="fact">Gevels<b>${L.facades}</b></div><div class="fact">Type<b>${esc(L.type)}</b></div></div>${tod}`;
   else if (CF.step === 'buurt') { const n = k => p.filter(o => o.cat === k && o.dist <= 1000).length;
     body = `<div class="facts"><div class="fact">Scholen<b>${n('school')}</b></div><div class="fact">Winkels<b>${n('shop')}</b></div><div class="fact">Haltes<b>${n('bus')}</b></div><div class="fact">Zorg<b>${n('health')}</b></div><div class="fact">Horeca<b>${n('food')}</b></div><div class="fact">Groen<b>${n('green')}</b></div></div><small class="mut">Binnen 1 km. Tik op een paal om erheen te gaan.</small>${tod}`; }
   else if (CF.step === 'voorz') body = `<div class="chips">${['', ...POICAT.map(c => c[0])].map(k => `<button data-f="${k}" class="${(CF.filter || '') === k ? 'on' : ''}">${k ? POICAT.find(c => c[0] === k)[1] : 'Alles'}</button>`).join('')}</div>` +
@@ -2488,7 +2489,7 @@ function cityflowHTML(L) {
       <div class="kv"><span>Haltes binnen 800 m</span><b>${p.filter(o => o.cat === 'bus').length}</b></div>
       <div class="acc2"><b class="serif">Live vertrekken</b>${railHTML(L)}</div><small class="mut">Gouden stippellijnen: in vogelvlucht naar de dichtste halte en het dichtste station. Bus en tram (De Lijn) zijn nog niet aangesloten.</small>`; }
   else body = `<p class="small">De stad rond de woning, tot ongeveer 400 m met gebouwen en luchtfoto. Stations verder weg staan aan de rand met een pijl.</p>${tod}<button class="btn gold" id="g3dbtn">Fotorealistisch in Google 3D</button>`;
-  return `<h2>CityFlow</h2><div class="sub">${esc(L.street)} ${L.nr}, ${esc(L.city)} · ${CF.step === 'dicht' ? 'tik nog eens op de woning om binnen te stappen' : 'tik op de woning: eerst wat dichtbij ligt, dan RoomFlow'}</div>${steps}${body}
+  return `<h2>CityFlow</h2><div class="sub">${esc(L.street)} ${esc(L.nr)}, ${esc(L.city)} · ${CF.step === 'dicht' ? 'tik nog eens op de woning om binnen te stappen' : 'tik op de woning: eerst wat dichtbij ligt, dan RoomFlow'}</div>${steps}${body}
     <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn" id="cf2d">Op de kaart</button>${CF.step !== 'stad' ? '<button class="btn" id="g3dbtn">Google 3D</button>' : ''}</div>`;
 }
 function bindCity() {
@@ -2541,7 +2542,7 @@ function dashHTML() {
       <div class="dw">${wx}<small>${esc(L.city)}</small></div></div>
     <div class="dgrid">
       <div class="dcard wide"><h3 class="serif">Jouw woningen</h3><div class="dhomes">${LISTINGS.map(x => { const c = countdown(x); return `<button class="dhome ${world && world.L === x ? 'on' : ''}" data-l="${x.id}"><b class="serif">${favs().includes(x.id) ? '♥ ' : ''}${priceTxt(x)}</b><span>${esc(x.street)} ${x.nr}, ${esc(x.short)}</span><span>${x.beds} slpk${x.plot ? ' · perceel ' + x.plot + ' m²' : ''}${x.epc ? ' · EPC ' + x.epc : ''}</span>${badge(c.k)} <small>${c.t}</small></button>`; }).join('')}</div></div>
-      <div class="dcard img" style="${img ? `background-image:linear-gradient(transparent 30%,rgba(10,20,15,.85)),url(${img})` : ''}"><h3 class="serif">RoomFlow</h3><p>Wandel door ${esc(L.street)} ${L.nr}, kamer per kamer, met een indeling uit de officiële gebouwomtrek.</p><button class="btn gold" data-d="walk">Stap binnen</button></div>
+      <div class="dcard img" style="${img ? `background-image:linear-gradient(transparent 30%,rgba(10,20,15,.85)),url(${img})` : ''}"><h3 class="serif">RoomFlow</h3><p>Wandel door ${esc(L.street)} ${esc(L.nr)}, kamer per kamer, met een indeling uit de officiële gebouwomtrek.</p><button class="btn gold" data-d="walk">Stap binnen</button></div>
       <div class="dcard"><h3 class="serif">CityFlow</h3><p>Van de straat tot de stad rond ${esc(L.short)}.</p><div class="facts"><div class="fact">Scholen<b>${n('school')}</b></div><div class="fact">Winkels<b>${n('shop')}</b></div><div class="fact">Haltes<b>${n('bus')}</b></div><div class="fact">Zorg<b>${n('health')}</b></div></div><button class="btn gold" data-d="city">Verken de buurt</button></div>
       <div class="dcard"><h3 class="serif">Zon en tuin</h3>${g ? `<p>Tuin op het ${g.dir}.</p><div class="facts"><div class="fact">Juni<b>${g.h.jun.toFixed(1)} u</b></div><div class="fact">December<b>${g.h.dec.toFixed(1)} u</b></div></div>` : '<p>Bereken hoeveel zon de tuin krijgt, met de echte buurgebouwen.</p>'}<button class="btn gold" data-d="sun">Bekijk de zon</button></div>
       <div class="dcard"><h3 class="serif">Aftelling</h3>${sorted.map(x => `<div class="kv"><span>${esc(x.short)}</span><b>${countdown(x).t.replace('Bieden ', '')}</b></div>`).join('')}<button class="btn" data-d="compare" style="margin-top:8px">Vergelijk je woningen</button></div>
@@ -2581,7 +2582,7 @@ function buildPlan2d(li) {
   s += `<text x="${X(0)}" y="${Y(0) + .62}" font-size=".38" text-anchor="middle" fill="#c8a24a" font-family="Inter,sans-serif">straat</text><text x="${X(0)}" y="${Y(D) - .22}" font-size=".38" text-anchor="middle" fill="#c8a24a" font-family="Inter,sans-serif">tuin</text>`;
   s += `<path id="p2cone" fill="rgba(200,162,74,.45)" d=""/><circle id="p2dot" r=".28" fill="#c8a24a" stroke="#fff" stroke-width=".08"/></svg>`;
   const lvBtns = world.levels.map((l, i) => `<button class="${i === li ? 'on' : ''}" data-pl="${i}">${l.name}</button>`).join('');
-  $('#plan2d').innerHTML = `<div class="p2h"><b class="serif" title="In- of uitklappen">▦ ${world.levels[li].name}</b><div class="p2l">${lvBtns}</div><button class="p2x" title="Groter of kleiner">⤢</button></div>${s}<small class="mut">Tik op het plan om er te gaan staan · indeling berekend, geen grondplan</small>`;
+  $('#plan2d').innerHTML = `<div class="p2h"><b class="serif" title="In- of uitklappen">▦ ${esc(world.levels[li].name)}</b><div class="p2l">${lvBtns}</div><button class="p2x" title="Groter of kleiner">⤢</button></div>${s}<small class="mut">Tik op het plan om er te gaan staan · indeling berekend, geen grondplan</small>`;
   P2.li = li; P2.svg = $('#plan2d svg'); P2.dot = $('#p2dot'); P2.cone = $('#p2cone'); P2.X = X; P2.Y = Y; P2.pad = pad;
   $('#plan2d').querySelectorAll('[data-pl]').forEach(b => b.onclick = () => { const l = world.levels[+b.dataset.pl]; const rm = l.rooms.find(r => r.type === 'living') || l.rooms.find(r => r.type === 'bedroom' || r.type === 'atticbed') || l.rooms[0]; enterRoom(rm, false); });
   $('#plan2d .p2x').onclick = () => { P2.big = !P2.big; P2.min = false; $('#plan2d').classList.toggle('big', P2.big); $('#plan2d').classList.remove('min'); };
@@ -3432,7 +3433,7 @@ function cfStop() { cfPause(); CFX.scene = 0; CFX.t = 0; cfSceneChanged(); cfGot
 function cfSceneChanged() {
   const sc = CF_SCENES[CFX.scene]; const ph = CFX.photos.find(p => sc.tags.includes(p.tag));
   const el = $('#cfscenephoto');
-  if (ph) { el.innerHTML = `<img src="${ph.thumb}" alt=""><span>Eigen foto · ${esc(tagName(ph.tag))}${ph.desc ? ' · ' + esc(ph.desc) : ''}</span>`; el.style.display = 'flex'; el.onclick = () => cfLightbox(ph); } else el.style.display = 'none';
+  if (ph) { el.innerHTML = `<img src="${esc(ph.thumb)}" alt=""><span>Eigen foto · ${esc(tagName(ph.tag))}${ph.desc ? ' · ' + esc(ph.desc) : ''}</span>`; el.style.display = 'flex'; el.onclick = () => cfLightbox(ph); } else el.style.display = 'none';
   const sh = $('#cfSceneInfo'); if (sh) sh.innerHTML = cfSceneHTML(ph);
   document.querySelectorAll('#cfleft .cfrow[data-sc]').forEach(b => b.classList.toggle('on', +b.dataset.sc === CFX.scene));
   cfBar();
@@ -3505,7 +3506,7 @@ function cfDrawOutline() {
 }
 function cfLightbox(p) {
   const el = $('#cflight'); el.style.display = 'flex';
-  el.innerHTML = `<div class="lbx"><img src="${p.img}" alt=""><div class="lbm"><span><b>${esc(tagName(p.tag))}</b>${p.desc ? ' · ' + esc(p.desc) : ''} · Eigen foto${p.dir != null ? ` · kijkrichting ${p.dir}° (${esc(p.dirSrc || '')})` : ''}${p.auto ? ' · kant ' + esc(p.why) : ' · kant zelf gekozen'}</span><span>${CFX.map && p._ll ? '<button class="btn" id="lbGo">Bekijk vanaf deze plek</button> ' : ''}<button class="btn" id="lbClose">Sluit</button></span></div></div>`;
+  el.innerHTML = `<div class="lbx"><img src="${esc(p.img)}" alt=""><div class="lbm"><span><b>${esc(tagName(p.tag))}</b>${p.desc ? ' · ' + esc(p.desc) : ''} · Eigen foto${p.dir != null ? ` · kijkrichting ${p.dir}° (${esc(p.dirSrc || '')})` : ''}${p.auto ? ' · kant ' + esc(p.why) : ' · kant zelf gekozen'}</span><span>${CFX.map && p._ll ? '<button class="btn" id="lbGo">Bekijk vanaf deze plek</button> ' : ''}<button class="btn" id="lbClose">Sluit</button></span></div></div>`;
   el.onclick = e => { if (e.target === el || e.target.id === 'lbClose') el.style.display = 'none'; };
   const g = $('#lbGo'); if (g) g.onclick = () => { el.style.display = 'none'; cfPause(); const dir = (p.dir ?? 0) * D2R; const c = offLL(p._ll, Math.sin(dir) * 12, Math.cos(dir) * 12); cfFly({ center: { lat: c[0], lng: c[1], altitude: 4 }, heading: deg360(p.dir ?? 0), tilt: 68, range: 60 }, 1.6); };
 }
@@ -3567,7 +3568,7 @@ function cfPanel() {
     <div class="cfsec"><b>Rondleiding</b>${CF_SCENES.map((sc, i) => `<button class="cfrow ${i === CFX.scene ? 'on' : ''}" data-sc="${i}">${i + 1}. ${sc.n}<small>${CFX.photos.filter(ph => sc.tags.includes(ph.tag)).length ? '📷 ' + CFX.photos.filter(ph => sc.tags.includes(ph.tag)).length : ''}</small></button>`).join('')}<button class="cfrow" id="cfFree">◎ Vrij rondkijken (zelf besturen)</button></div>
     <div class="cfsec"><b>Foto's (${CFX.photos.length})</b><small>Alleen foto's waarvoor je de rechten hebt (JPG, PNG of WebP; minstens 20 rondom aanbevolen). Ze blijven op dit toestel en gaan nooit naar Google.</small>
       <label class="btn gold up">＋ Foto's toevoegen<input type="file" id="cfUp" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
-      <div class="cfph">${CFX.photos.map(ph => `<div class="ph"><img src="${ph.thumb}" data-lb="${ph.id}" alt=""><small title="${esc(ph.why)}">${ph.auto ? 'auto' : 'zelf'}</small><button class="x" data-del="${ph.id}" title="Verwijder">×</button>
+      <div class="cfph">${CFX.photos.map(ph => `<div class="ph"><img src="${esc(ph.thumb)}" data-lb="${ph.id}" alt=""><small title="${esc(ph.why)}">${ph.auto ? 'auto' : 'zelf'}</small><button class="x" data-del="${ph.id}" title="Verwijder">×</button>
         <select data-tag="${ph.id}" title="Categorie">${PHOTO_TAGS.map(([k, n]) => `<option value="${k}" ${ph.tag === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <input data-desc="${ph.id}" placeholder="Beschrijving" value="${esc(ph.desc || '')}" maxlength="120">
         <label class="dir" title="Kijkrichting van de camera (kompas, 0 = noord)">↗<input type="number" data-dir="${ph.id}" min="0" max="359" value="${ph.dir ?? ''}" placeholder="°"><span>${ph.dirSrc ? esc(ph.dirSrc.split(' ')[0]) : ''}</span></label>
@@ -4653,7 +4654,7 @@ function setMode(m, instant = false, arg) {
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => setMode(b.dataset.m));
 renderRail();
 function renderHomes() {
-  $('#homes').innerHTML = LISTINGS.map((L, i) => `<button class="chip ${world && world.L === L ? 'on' : ''}" data-i="${i}"><b>${favs().includes(L.id) ? '♥ ' : ''}${priceTxt(L)}</b>${L.short} · ${L.beds} slpk${L.epc ? ' · EPC ' + L.epc : ''}</button>`).join('');
+  $('#homes').innerHTML = LISTINGS.map((L, i) => `<button class="chip ${world && world.L === L ? 'on' : ''}" data-i="${i}"><b>${favs().includes(L.id) ? '♥ ' : ''}${priceTxt(L)}</b>${esc(L.short)} · ${L.beds} slpk${L.epc ? ' · EPC ' + L.epc : ''}</button>`).join('');
   document.querySelectorAll('.chip').forEach(c => c.onclick = async () => { const L = LISTINGS[+c.dataset.i]; if (state.mode === 'map' && W.open) { wSelectListing(L); return; } if (world && world.L === L) { if (state.mode === 'map') selectOnMap(L); return; } state.hl = null;
     if (state.mode === 'map') { await ensureMap(); selectOnMap(L); loadListing(L, null).then(renderHomes); return; }
     await loadListing(L, ['outside', 'plan', 'walk', 'info', 'sun', 'compare', 'city'].includes(state.mode) ? (state.mode === 'walk' || state.mode === 'plan' ? 'outside' : state.mode) : 'outside'); renderHomes(); });
