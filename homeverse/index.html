@@ -855,7 +855,7 @@ async function latlon(L) {
     const j = await getJSON(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, 6000);
     if (j && j[0]) return [parseFloat(j[0].lat), parseFloat(j[0].lon), true];
   } catch (e) { }
-  return [L.ll[0], L.ll[1], false];
+  const ll = L.ll || L.known; return [ll[0], ll[1], false];
 }
 
 // ------------------------------------------------------------------ texturen (procedureel, geen downloads)
@@ -1483,7 +1483,7 @@ async function initPost() {
   } catch (e) { composer = null; }
 }
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (composer) composer.setSize(w, h); }
-addEventListener('resize', resize); resize();
+let resizeRaf = 0; addEventListener('resize', () => { cancelAnimationFrame(resizeRaf); resizeRaf = requestAnimationFrame(resize); }); resize();
 
 let world = null;      // alles van de huidige woning
 let state = { mode: 'outside', level: 0, room: null, hour: 14, lat: 51, lon: 4.4 };
@@ -1506,6 +1506,10 @@ function tree(parent, x, z, s = 1) {
 }
 
 async function loadListing(L, startMode = 'outside') {
+  try { return await loadListingInner(L, startMode); }
+  catch (e) { $('#loader').style.display = 'none'; showErr('Laden mislukt: ' + e.message); throw e; }
+}
+async function loadListingInner(L, startMode) {
   const quiet = startMode === null;
   if (!quiet) { $('#loader').style.display = 'flex'; $('#loader').style.opacity = 1; }
   setLoad('Adres opzoeken…');
@@ -1778,8 +1782,9 @@ function crossesSeg([axis, at, lo, hi], ax, az, bx, bz, r = .15) {
     return Math.abs(sideB) < r && Math.abs(sideB) < Math.abs(sideA) + 1e-6 && bz > lo && bz < hi;
   }
 }
-addEventListener('keydown', e => { walk.keys[e.key.toLowerCase()] = true; });
-addEventListener('keyup', e => { walk.keys[e.key.toLowerCase()] = false; });
+addEventListener('keydown', e => { if (!e.key || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; walk.keys[e.key.toLowerCase()] = true; });
+addEventListener('keyup', e => { if (e.key) walk.keys[e.key.toLowerCase()] = false; });
+addEventListener('blur', () => { walk.keys = {}; });
 // rondkijken door te slepen
 let drag = null;
 canvas.addEventListener('pointerdown', e => { if (state.mode !== 'walk' || tween) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; canvas.setPointerCapture(e.pointerId); });
@@ -2931,7 +2936,7 @@ function photoNote() {
   el.style.display = PH.ok && PH.on ? 'block' : 'none';
   if (PH.ok) { let a = ''; try { a = (PH.tiles.getAttributions() || []).map(x => x.value).filter(v => typeof v === 'string').join(' · '); } catch (e) { } el.innerHTML = `Google${a ? ' · ' + esc(a) : ''}`; }
 }
-setInterval(() => { if (PH.ok) photoNote(); }, 4000);
+setInterval(() => { if (PH.ok && !document.hidden) photoNote(); }, 4000);
 function setPhotoTint(night) { PH.tint = new THREE.Color(1, 1, 1).lerp(new THREE.Color(.16, .2, .32), night * .85); PH.mats.forEach(m => m.color.copy(PH.tint)); }
 function togglePhoto() { if (world) { setMode('city'); return; } PH.on = !PH.on; store.set('hv_photo', PH.on); $('#photo').classList.toggle('on', PH.on); if (PH.on && world && !PH.tiles) initPhoto(world.L); photoVisibility(); photoNote(); }
 
@@ -3001,9 +3006,9 @@ async function initBackend() {
     const es = new EventSource(BE.base + '/api/events'); BE.es = es;
     es.onopen = () => { BE.live = true; renderBE(); };
     es.onerror = () => { BE.live = false; renderBE(); };
-    for (const t of ['price.changed', 'listing.created', 'listing.status', 'listing.duplicate', 'data.updated', 'source.down', 'source.up', 'mobility.delay', 'property.created', 'property.located']) es.addEventListener(t, ev => { try { onBEEvent(JSON.parse(ev.data)); } catch (e) { } });
+    for (const t of ['price.changed', 'listing.created', 'listing.status', 'listing.duplicate', 'data.updated', 'source.down', 'source.up', 'mobility.delay', 'property.created', 'property.located']) es.addEventListener(t, ev => { try { Promise.resolve(onBEEvent(JSON.parse(ev.data))).catch(e => console.warn('BE event', t, e)); } catch (e) { console.warn('BE event', t, e); } });
   } catch (e) { }
-  setInterval(async () => { try { BE.health = await getJSON(BE.base + '/api/health', 4000); } catch (e) { BE.health = null; } renderBE(); if (state.mode === 'system') renderSide(); }, 30000);
+  setInterval(async () => { if (document.hidden) return; try { BE.health = await getJSON(BE.base + '/api/health', 4000); } catch (e) { BE.health = null; } renderBE(); if (state.mode === 'system') renderSide(); }, 30000);
 }
 function renderBE() {
   const el = $('#bepill'); if (!el) return;
@@ -3171,15 +3176,15 @@ async function photosFor(L) { const db = await idb(); return new Promise(res => 
 async function photoPut(p, quiet) {
   const db = await idb();
   if (!quiet && !p.cloudId) { const old = await new Promise(res => { const r = db.transaction('photos').objectStore('photos').get(p.id); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); if (old) for (const k of ['cloudId', 'uploaded', 'cloudPath', 'syncedSig']) if (old[k] != null && p[k] == null) p[k] = old[k]; }
-  await new Promise(res => { const tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').put(p); tx.oncomplete = res; }); if (!quiet && CFX.L) cloudSchedule(CFX.L); }
+  await new Promise((res, rej) => { const tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').put(p); tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error || new Error('Opslaan mislukt')); }); if (!quiet && CFX.L) cloudSchedule(CFX.L); }
 async function photoDel(id) {
   const db = await idb(); const rec = await new Promise(res => { const r = db.transaction('photos').objectStore('photos').get(id); r.onsuccess = () => res(r.result); r.onerror = () => res(null); });
   if (rec && rec.cloudId && rec.uploaded) { const d = store.get('hv_cloud_del', []); d.push({ home: rec.home, cloudId: rec.cloudId, path: rec.cloudPath }); store.set('hv_cloud_del', d); }
-  await new Promise(res => { const tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').delete(id); tx.oncomplete = res; }); if (CFX.L) cloudSchedule(CFX.L);
+  await new Promise((res, rej) => { const tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').delete(id); tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error || new Error('Opslaan mislukt')); }); if (CFX.L) cloudSchedule(CFX.L);
 }
 async function modelGet(L) { const db = await idb(); return new Promise(res => { const r = db.transaction('models').objectStore('models').get(L.hv || L.id); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); }
-async function modelPut(L, blob, name) { const db = await idb(); return new Promise(res => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').put({ home: L.hv || L.id, blob, name }); tx.oncomplete = res; }); }
-async function modelDel(L) { const db = await idb(); return new Promise(res => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').delete(L.hv || L.id); tx.oncomplete = res; }); }
+async function modelPut(L, blob, name) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').put({ home: L.hv || L.id, blob, name }); tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error || new Error('Opslaan mislukt')); }); }
+async function modelDel(L) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').delete(L.hv || L.id); tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error || new Error('Opslaan mislukt')); }); }
 // EXIF: GPS-positie en kompasrichting van de camera (iPhone en de meeste smartphones, alleen JPEG)
 function readExif(buf) {
   const v = new DataView(buf); if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return null;
@@ -3224,13 +3229,13 @@ async function addPhotos(files) {
     try {
       const buf = await f.arrayBuffer(); let ex = null; try { ex = readExif(buf); } catch (e) { }
       const bmp = await createImageBitmap(new Blob([buf], { type: f.type }));
-      const sc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const sc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
       const t = document.createElement('canvas'), ts = 240 / Math.max(c.width, c.height); t.width = Math.round(c.width * ts); t.height = Math.round(c.height * ts); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
       const cl = classify(ex, house, CFX.front); const tag = cl ? cl.tag : 'voor';
       const dir = ex && ex.dir != null ? Math.round(ex.dir) : estDir(tag);
       await photoPut({ id: 'P' + Date.now() + Math.random().toString(36).slice(2, 6), home: L.hv || L.id, t: Date.now() + added, name: f.name, img: c.toDataURL('image/jpeg', .86), thumb: t.toDataURL('image/jpeg', .8), tag, auto: !!cl, why: cl ? cl.why : 'geen GPS in de foto: kies zelf de kant', desc: '', dir, dirSrc: ex && ex.dir != null ? 'kompas van de foto' : (dir != null ? 'geschat uit de kant' : null), exif: ex || null, rights: true });
       added++; cfStatus(`Foto's verwerken… ${added}/${files.length}`);
-    } catch (e) { skipped++; }
+    } catch (e) { skipped++; console.warn('Foto overgeslagen:', f.name, e); }
   }
   CFX.photos = await photosFor(L); cfDrawPhotos(); cfPanel(); cfSceneChanged();
   cfStatus(`${added} foto${added === 1 ? '' : "'s"} toegevoegd${skipped ? ` · ${skipped} overgeslagen (alleen JPG, PNG of WebP)` : ''}${CFX.photos.length < 20 ? ` · tip: minstens 20 foto's rondom geeft de beste rondleiding` : ''}.`);
@@ -4615,6 +4620,7 @@ async function wDashRecon() {
   if (job) wReconPoll(L);
 }
 async function wReconPoll(L) {
+  clearTimeout(wReconPoll.t);
   const s = store.get(cfKey(L), {}), job = s.reconJob; if (!job || !BE.ok) return;
   try { const j = await getJSON(`${BE.base}/api/recon/jobs/${encodeURIComponent(job.id)}`, 10000);
     const ol = $('#rcSt'); if (ol && W.dL === L) ol.innerHTML = j.stages.map(x => `<li class="${x.status}">${esc(x.name)}<small>${esc(x.info || '')}</small></li>`).join('');
@@ -4622,7 +4628,7 @@ async function wReconPoll(L) {
     if (j.status === 'klaar' && j.result && j.result.glb) { const r = await fetch(`${BE.base}/api/recon/jobs/${encodeURIComponent(job.id)}/model.glb`); if (r.ok) { await modelPut(L, await r.blob(), 'reconstructie.glb'); const p = cfPos(cfState(L)) || {}; const s2 = store.get(cfKey(L), {}); s2.model = { lat: p.lat, lon: p.lon, alt: 0, heading: 0, tilt: 270, roll: 0, scale: j.result.scale || 1, name: 'HOMEVERSE-reconstructie', level: j.engine === 'meshy' ? 'B' : 'C', provider: j.result.provider }; s2.reconJob = null; store.set(cfKey(L), s2); wModels(); if (jb) jb.innerHTML += '<p class="ok">Gepubliceerd: het model staat nu in België 3D en in CityFlow.</p>'; } return; }
     if (j.status === 'mislukt' || (j.status === 'klaar' && !(j.result && j.result.glb))) { const s2 = store.get(cfKey(L), {}); s2.reconJob = null; store.set(cfKey(L), s2); return; }
   } catch (e) { }
-  setTimeout(() => wReconPoll(L), 6000);
+  wReconPoll.t = setTimeout(() => wReconPoll(L), 6000);
 }
 
 function updateHomeBtn() { const b = $('#homebtn'); b.style.display = world && homeSaved && homeSaved.L === world.L && !HOME_MODES.has(state.mode) ? 'block' : 'none'; }
@@ -4656,15 +4662,17 @@ renderRail();
 function renderHomes() {
   $('#homes').innerHTML = LISTINGS.map((L, i) => `<button class="chip ${world && world.L === L ? 'on' : ''}" data-i="${i}"><b>${favs().includes(L.id) ? '♥ ' : ''}${priceTxt(L)}</b>${esc(L.short)} · ${L.beds} slpk${L.epc ? ' · EPC ' + L.epc : ''}</button>`).join('');
   document.querySelectorAll('.chip').forEach(c => c.onclick = async () => { const L = LISTINGS[+c.dataset.i]; if (state.mode === 'map' && W.open) { wSelectListing(L); return; } if (world && world.L === L) { if (state.mode === 'map') selectOnMap(L); return; } state.hl = null;
-    if (state.mode === 'map') { await ensureMap(); selectOnMap(L); loadListing(L, null).then(renderHomes); return; }
+    if (state.mode === 'map') { try { await ensureMap(); } catch (e) { showErr('De kaart kon niet laden: ' + e.message); return; } selectOnMap(L); loadListing(L, null).then(renderHomes, () => {}); return; }
     await loadListing(L, ['outside', 'plan', 'walk', 'info', 'sun', 'compare', 'city'].includes(state.mode) ? (state.mode === 'walk' || state.mode === 'plan' ? 'outside' : state.mode) : 'outside'); renderHomes(); });
 }
 
 // ------------------------------------------------------------------ lus
 let last = performance.now();
+const $mapwrap = $('#mapwrap'), $dash = $('#dash');
 function loop(now) {
+  requestAnimationFrame(loop);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (document.body.classList.contains('cfopen')) { requestAnimationFrame(loop); return; }
+  if (document.body.classList.contains('cfopen')) return;
   tickPlay(dt); photoUpdate(); if ((loop.n = (loop.n || 0) + 1) % 12 === 0) photoVisibility();
   if (tween) {
     const t = Math.min(1, (now - tween.start) / tween.dur), e = ease(t);
@@ -4675,8 +4683,7 @@ function loop(now) {
   // banden zacht laten pulseren
   if (world && state.hl != null) M.bandSel.opacity = .38 + Math.sin(now / 300) * .12;
   updateLabels(); updatePoiLabels(); updatePlan2d();
-  if (ptFrame(dt)) { /* padtracer tekende dit beeld */ } else if (composer && !$('#mapwrap').style.display.includes('block') && $('#dash').style.display !== 'block') composer.render(); else renderer.render(scene, camera);
-  requestAnimationFrame(loop);
+  if (ptFrame(dt)) { /* padtracer tekende dit beeld */ } else if (composer && !$mapwrap.style.display.includes('block') && $dash.style.display !== 'block') composer.render(); else renderer.render(scene, camera);
 }
 
 // ------------------------------------------------------------------ start
